@@ -24,3 +24,11 @@ run_utc,feed,rows_fetched,total_hf_rows,status,note
 2026-12-05T07:53:35Z,hk-heat-index,100,100,OK,
 2026-12-05T07:53:35Z,hk-epd-pollutants,432,432,OK,
 2026-12-05T07:53:35Z,hk-weather-warnings,1,1,OK,
+2026-12-05T07:57:51Z,hk-solar-uv,2,6,OK,
+2026-12-05T07:57:51Z,hk-lightning,1,1,OK,
+2026-12-05T07:57:51Z,hk-tide,7,21,OK,
+2026-12-05T07:57:51Z,hk-water-suspension,0,0,SOFT_ERROR,'DataFrame' object has no attribute 'dtype'
+2026-12-05T07:57:51Z,hk-pressure,12,24,OK,
+2026-12-05T07:57:51Z,hk-heat-index,100,200,OK,
+2026-12-05T07:57:51Z,hk-epd-pollutants,432,432,OK,
+2026-12-05T07:57:51Z,hk-weather-warnings,1,1,OK,
