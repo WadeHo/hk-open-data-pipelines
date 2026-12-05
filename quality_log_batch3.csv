@@ -4,3 +4,8 @@ run_utc,feed,rows_fetched,total_hf_rows,status,note
 2026-12-05T08:12:57Z,jp-tepco-grid,223,206,OK,
 2026-12-05T08:12:57Z,global-cloud-incidents,58,58,OK,
 2026-12-05T08:12:57Z,noaa-space-weather,117,43,OK,
+2026-12-05T08:16:37Z,sg-nea-wbgt,48,66,OK,
+2026-12-05T08:16:37Z,tw-taipower-generation,0,0,SOFT_ERROR,"HTTPSConnectionPool(host='service.taipower.com.tw', port=443): Max retries exceeded with url: /data/opendata/apply/file/d006001/001.json (Caused by ReadTimeoutError(""HTTPSConnectio"
+2026-12-05T08:16:37Z,jp-tepco-grid,224,207,OK,
+2026-12-05T08:16:37Z,global-cloud-incidents,58,58,OK,
+2026-12-05T08:16:37Z,noaa-space-weather,117,51,OK,
