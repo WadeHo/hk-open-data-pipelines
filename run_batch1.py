@@ -64,6 +64,26 @@ def fetch_csv_feed(session: requests.Session, url: str) -> pd.DataFrame:
     df.columns = [str(c).strip() for c in df.columns]
     return df
 
+def fetch_wsd_csv(session: requests.Session, url: str) -> pd.DataFrame:
+    resp = session.get(url, timeout=(10, 25))
+    resp.raise_for_status()
+    text = resp.content.decode("utf-8-sig", errors="replace").strip()
+    if not text:
+        return pd.DataFrame()
+    all_rows = [r for r in csv.reader(io.StringIO(text)) if any(cell.strip() for cell in r)]
+    if not all_rows:
+        return pd.DataFrame()
+    # 自動定位第一個 >= 5 欄的正式表頭列，跳過前面說明行
+    header_idx = next((i for i, r in enumerate(all_rows) if len(r) >= 5), 0)
+    headers = [c.strip() or f"col_{idx}" for idx, c in enumerate(all_rows[header_idx])]
+    n_cols = len(headers)
+    data_rows = []
+    for r in all_rows[header_idx + 1:]:
+        if len(r) == n_cols:
+            data_rows.append([c.strip() for c in r])
+        elif len(r) > n_cols:
+            data_rows.append([c.strip() for c in r[: n_cols - 1]] + [", ".join(c.strip() for c in r[n_cols - 1:])])
+    return pd.DataFrame(data_rows, columns=headers)
 
 def fetch_epd_pollutants(session: requests.Session) -> pd.DataFrame:
     resp = session.get(EPD_XML_URL, timeout=(10, 25))
@@ -138,7 +158,10 @@ def main() -> None:
     for feed in target_feeds:
         repo_id = f"{hf_user}/{feed}"
         try:
-            if feed in CSV_FEEDS:
+            if feed == "hk-water-suspension":
+                df = fetch_wsd_csv(session, CSV_FEEDS[feed])
+                pk_cols = None
+            elif feed in CSV_FEEDS:
                 df = fetch_csv_feed(session, CSV_FEEDS[feed])
                 pk_cols = None
             elif feed == "hk-epd-pollutants":
