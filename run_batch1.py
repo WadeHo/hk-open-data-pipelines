@@ -3,6 +3,7 @@ import csv
 import io
 import os
 import sys
+import ssl
 import traceback
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
@@ -31,6 +32,15 @@ EPD_XML_URL = "https://www.aqhi.gov.hk/epd/ddata/html/out/24pc_Eng.xml"
 HKO_WARNSUM_URL = "https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=warnsum&lang=en"
 
 
+class LegacyTLSAdapter(HTTPAdapter):
+    def init_poolmanager(self, *args, **kwargs):
+        ctx = ssl.create_default_context()
+        ctx.set_ciphers("DEFAULT:@SECLEVEL=1")
+        ctx.options |= getattr(ssl, "OP_LEGACY_SERVER_CONNECT", 0x4)
+        kwargs["ssl_context"] = ctx
+        return super().init_poolmanager(*args, **kwargs)
+
+
 def build_session() -> requests.Session:
     session = requests.Session()
     retry = Retry(
@@ -39,6 +49,7 @@ def build_session() -> requests.Session:
         status_forcelist=[429, 500, 502, 503, 504],
     )
     session.mount("https://", HTTPAdapter(max_retries=retry))
+    session.mount("https://www.esd.wsd.gov.hk", LegacyTLSAdapter(max_retries=retry))
     session.headers.update({"User-Agent": "hk-open-data-pipelines/1.0"})
     return session
 
