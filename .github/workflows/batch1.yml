@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: batch1-${{ github.ref }}
+  group: monorepo-main-push
   cancel-in-progress: false
 
 jobs:
