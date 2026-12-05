@@ -7,3 +7,12 @@ run_utc,feed,rows_fetched,total_hf_rows,status,note
 2026-12-05T07:47:47Z,hk-heat-index,100,100,OK,
 2026-12-05T07:47:47Z,hk-epd-pollutants,432,432,OK,
 2026-12-05T07:47:47Z,hk-weather-warnings,1,1,OK,
+2026-12-05T07:50:45Z,hk-solar-uv,2,4,OK,
+2026-12-05T07:50:45Z,hk-lightning,1,1,OK,
+2026-12-05T07:50:45Z,hk-tide,7,14,OK,
+2026-12-05T07:50:45Z,hk-water-suspension,0,0,ERROR,"Error tokenizing data. C error: Expected 3 fields in line 11, saw 7
+"
+2026-12-05T07:50:45Z,hk-pressure,12,12,OK,
+2026-12-05T07:50:45Z,hk-heat-index,100,100,OK,
+2026-12-05T07:50:45Z,hk-epd-pollutants,432,432,OK,
+2026-12-05T07:50:45Z,hk-weather-warnings,1,1,OK,
