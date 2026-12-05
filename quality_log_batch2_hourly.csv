@@ -19,3 +19,6 @@ Repository Not Found for url: https://huggingface.co/api/datasets/Wad"
 2026-12-05T17:29:44Z,hk-border-waiting,16,26,OK,
 2026-12-05T17:29:44Z,hk-traffic-speed,4539,13617,OK,
 2026-12-05T17:29:44Z,hk-traffic-news,1,2,OK,
+2026-12-05T23:28:09Z,hk-border-waiting,16,26,OK,
+2026-12-05T23:28:09Z,hk-traffic-speed,4539,18156,OK,
+2026-12-05T23:28:09Z,hk-traffic-news,1,3,OK,
