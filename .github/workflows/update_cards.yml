@@ -1,0 +1,19 @@
+name: One-Off Update Hugging Face Dataset Cards
+
+on:
+  workflow_dispatch:
+
+jobs:
+  update-cards:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install huggingface_hub
+      - name: Upload all Dataset Cards
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_USERNAME: "WadeHo"
+        run: python update_hf_cards.py
