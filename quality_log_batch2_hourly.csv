@@ -1,0 +1,10 @@
+run_utc,feed,rows_fetched,total_hf_rows,status,note
+2026-12-05T08:04:01Z,hk-border-waiting,0,0,ERROR,"404 Client Error. (Request ID: Root=1-6b13c571-1ef937c6228d3ddc7a1eb993;2b717fba-bbd5-449f-bc95-358548627c83)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/Wad"
+2026-12-05T08:04:01Z,hk-traffic-speed,0,0,ERROR,"404 Client Error. (Request ID: Root=1-6b13c573-716f3d8d1d2054e84442fdf0;5c295b48-50c9-404d-814a-53746e538319)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/Wad"
+2026-12-05T08:04:01Z,hk-traffic-news,0,0,ERROR,"404 Client Error. (Request ID: Root=1-6b13c573-35ca512c6bf8fb1e2107f373;f4c96d85-cf0e-4518-92ef-0556f06e70d4)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/Wad"
