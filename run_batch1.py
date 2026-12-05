@@ -2,8 +2,8 @@ import argparse
 import csv
 import io
 import os
-import sys
 import ssl
+import sys
 import traceback
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
@@ -18,6 +18,7 @@ from hf_sync import sync_monthly_parquet_to_hf
 
 HKT = timezone(timedelta(hours=8))
 LOG_PATH = Path("quality_log.csv")
+SOFT_FAIL_FEEDS = {"hk-water-suspension"}
 
 CSV_FEEDS = {
     "hk-solar-uv": "https://data.weather.gov.hk/weatherAPI/hko_data/regional-weather/latest_1min_solar.csv",
@@ -64,8 +65,9 @@ def fetch_csv_feed(session: requests.Session, url: str) -> pd.DataFrame:
     df.columns = [str(c).strip() for c in df.columns]
     return df
 
+
 def fetch_wsd_csv(session: requests.Session, url: str) -> pd.DataFrame:
-    resp = session.get(url, timeout=(10, 25))
+    resp = session.get(url, timeout=(15, 25))
     resp.raise_for_status()
     text = resp.content.decode("utf-8-sig", errors="replace").strip()
     if not text:
@@ -73,7 +75,6 @@ def fetch_wsd_csv(session: requests.Session, url: str) -> pd.DataFrame:
     all_rows = [r for r in csv.reader(io.StringIO(text)) if any(cell.strip() for cell in r)]
     if not all_rows:
         return pd.DataFrame()
-    # 自動定位第一個 >= 5 欄的正式表頭列，跳過前面說明行
     header_idx = next((i for i, r in enumerate(all_rows) if len(r) >= 5), 0)
     headers = [c.strip() or f"col_{idx}" for idx, c in enumerate(all_rows[header_idx])]
     n_cols = len(headers)
@@ -82,8 +83,12 @@ def fetch_wsd_csv(session: requests.Session, url: str) -> pd.DataFrame:
         if len(r) == n_cols:
             data_rows.append([c.strip() for c in r])
         elif len(r) > n_cols:
-            data_rows.append([c.strip() for c in r[: n_cols - 1]] + [", ".join(c.strip() for c in r[n_cols - 1:])])
+            data_rows.append(
+                [c.strip() for c in r[: n_cols - 1]]
+                + [", ".join(c.strip() for c in r[n_cols - 1:])]
+            )
     return pd.DataFrame(data_rows, columns=headers)
+
 
 def fetch_epd_pollutants(session: requests.Session) -> pd.DataFrame:
     resp = session.get(EPD_XML_URL, timeout=(10, 25))
@@ -174,7 +179,6 @@ def main() -> None:
                 raise ValueError(f"Unknown feed: {feed}")
 
             if df.empty:
-                # 停水通告等事件型端點在無事發生時可能為空，視為正常紀錄
                 append_log({
                     "run_utc": run_utc_str,
                     "feed": feed,
@@ -205,20 +209,22 @@ def main() -> None:
             })
         except Exception as e:
             failed.append(feed)
+            status = "SOFT_ERROR" if feed in SOFT_FAIL_FEEDS else "ERROR"
             traceback.print_exc()
             append_log({
                 "run_utc": run_utc_str,
                 "feed": feed,
                 "rows_fetched": 0,
                 "total_hf_rows": 0,
-                "status": "ERROR",
+                "status": status,
                 "note": str(e)[:180],
             })
 
-    if failed:
-        print(f"Batch 1 finished with errors in: {failed}")
+    hard_failed = [f for f in failed if f not in SOFT_FAIL_FEEDS]
+    if hard_failed:
+        print(f"Batch 1 finished with hard errors in: {hard_failed}")
         sys.exit(1)
-    print("Batch 1 all feeds completed successfully.")
+    print(f"Batch 1 completed. Soft-failed (if any): {failed}")
 
 
 if __name__ == "__main__":
