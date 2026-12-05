@@ -17,6 +17,7 @@ from hf_sync import sync_monthly_parquet_to_hf
 
 HKT = timezone(timedelta(hours=8))
 LOG_PATH = Path("quality_log_batch3.csv")
+SOFT_FAIL_FEEDS = {"tw-taipower-generation"}
 
 SG_WBGT_URL = "https://api-open.data.gov.sg/v2/real-time/api/weather?api=wbgt"
 SG_TEMP_URL = "https://api-open.data.gov.sg/v2/real-time/api/air-temperature"
@@ -266,20 +267,22 @@ def main() -> None:
             })
         except Exception as e:
             failed.append(feed)
+            status = "SOFT_ERROR" if feed in SOFT_FAIL_FEEDS else "ERROR"
             traceback.print_exc()
             append_log({
                 "run_utc": run_utc_str,
                 "feed": feed,
                 "rows_fetched": 0,
                 "total_hf_rows": 0,
-                "status": "ERROR",
+                "status": status,
                 "note": str(e)[:180],
             })
 
-    if failed:
-        print(f"Batch 3 finished with errors in: {failed}")
+    hard_failed = [f for f in failed if f not in SOFT_FAIL_FEEDS]
+    if hard_failed:
+        print(f"Batch 3 finished with hard errors in: {hard_failed}")
         sys.exit(1)
-    print("Batch 3 all feeds completed successfully.")
+    print(f"Batch 3 completed. Soft-failed (if any): {failed}")
 
 
 if __name__ == "__main__":
