@@ -2,3 +2,6 @@ run_utc,feed,rows_fetched,total_hf_rows,status,note
 2026-12-05T08:04:57Z,hk-airport-flights,917,917,OK,
 2026-12-05T08:04:57Z,hk-supermarket-prices,7806,7806,OK,
 2026-12-05T08:04:57Z,hk-gld-tenders,41,41,OK,
+2026-12-06T08:55:07Z,hk-airport-flights,885,1791,OK,
+2026-12-06T08:55:07Z,hk-supermarket-prices,7808,15614,OK,
+2026-12-06T08:55:07Z,hk-gld-tenders,41,82,OK,
