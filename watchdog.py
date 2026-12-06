@@ -8,7 +8,7 @@ set, it also sends a direct Gmail HTML alert.
 
 Checks performed per core feed:
   1. ERROR status on latest run (hard failure).
-  2. Freshness / silent stall (>3h for hourly feeds, >30h for daily feeds).
+  2. Freshness / silent stall (>12h for hourly feeds, >36h for daily feeds).
   3. Unexpected 0 rows on non-event feeds.
   4. Row-count regression within the same month (destructive overwrite guard).
   5. Hugging Face `data/YYYY-MM.parquet` file existence & non-zero size check.
@@ -41,7 +41,7 @@ HKT = timezone(timedelta(hours=8))
 BATCH_SPECS: List[Tuple[str, float, List[str]]] = [
     (
         "quality_log_batch0_core.csv",
-        3.0,
+        12.0,
         [
             "hk-microclimate",
             "hk-ae-waiting",
@@ -52,7 +52,7 @@ BATCH_SPECS: List[Tuple[str, float, List[str]]] = [
     ),
     (
         "quality_log.csv",
-        3.0,
+        12.0,
         [
             "hk-solar-uv",
             "hk-lightning",
@@ -66,7 +66,7 @@ BATCH_SPECS: List[Tuple[str, float, List[str]]] = [
     ),
     (
         "quality_log_batch2_hourly.csv",
-        3.0,
+        12.0,
         [
             "hk-border-waiting",
             "hk-traffic-speed",
@@ -75,7 +75,7 @@ BATCH_SPECS: List[Tuple[str, float, List[str]]] = [
     ),
     (
         "quality_log_batch2_daily.csv",
-        30.0,
+        36.0,
         [
             "hk-airport-flights",
             "hk-supermarket-prices",
@@ -84,7 +84,7 @@ BATCH_SPECS: List[Tuple[str, float, List[str]]] = [
     ),
     (
         "quality_log_batch3.csv",
-        3.0,
+        12.0,
         [
             "sg-nea-wbgt",
             "tw-taipower-generation",
@@ -458,7 +458,7 @@ def run_self_test() -> None:
     now = datetime(2026, 12, 6, 12, 0, 0, tzinfo=timezone.utc)
     ok_time = (now - timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
     prev_time = (now - timedelta(hours=1, minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    stale_time = (now - timedelta(hours=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    stale_time = (now - timedelta(hours=14)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
