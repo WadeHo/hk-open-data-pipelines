@@ -1,0 +1,7 @@
+run_utc,feed,rows_fetched,total_hf_rows,status,note
+2026-12-06T13:38:38Z,hk-weather-forecast,9,9,OK,
+2026-12-06T13:38:38Z,hk-passenger-traffic,980,980,OK,
+2026-12-06T13:38:38Z,hk-oil-prices,15,15,OK,
+2026-12-06T13:38:38Z,hk-airport-flights,885,1791,OK,
+2026-12-06T13:38:38Z,hk-supermarket-prices,7808,15614,OK,
+2026-12-06T13:38:38Z,hk-gld-tenders,41,82,OK,
