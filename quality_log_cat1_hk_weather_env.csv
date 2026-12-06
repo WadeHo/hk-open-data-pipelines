@@ -1,0 +1,16 @@
+run_utc,feed,rows_fetched,total_hf_rows,status,note
+2026-12-06T13:25:47Z,hk-microclimate,50,350,OK,"temp=37,rh=25,psy=25,ashrae_a1=0"
+2026-12-06T13:25:47Z,hk-rainfall,0,0,ERROR,"404 Client Error. (Request ID: Root=1-6b15625e-5211c0457f7f1b6d5e2cacb6;4cd11d2c-03f9-499a-b42b-b382c3792566)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/Wad"
+2026-12-06T13:25:47Z,hk-visibility,0,0,ERROR,"404 Client Error. (Request ID: Root=1-6b15625f-5dda4dc655ff686b79860123;fe207293-901e-46bf-8ac1-e1e19a7fd807)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/Wad"
+2026-12-06T13:25:47Z,hk-solar-uv,2,18,OK,
+2026-12-06T13:25:47Z,hk-lightning,1,6,OK,
+2026-12-06T13:25:47Z,hk-tide,7,70,OK,
+2026-12-06T13:25:47Z,hk-pressure,12,96,OK,
+2026-12-06T13:25:47Z,hk-heat-index,100,800,OK,
+2026-12-06T13:25:47Z,hk-aqhi,432,972,OK,
+2026-12-06T13:25:47Z,hk-epd-pollutants,432,954,OK,
+2026-12-06T13:25:47Z,hk-weather-warnings,1,7,OK,
