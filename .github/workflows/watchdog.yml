@@ -1,8 +1,7 @@
-name: Data Quality Watchdog (All 24 Feeds)
+name: Data Quality Watchdog (All 31 Feeds)
 
 on:
   schedule:
-    # Run every 2 hours at :05 (staggered away from :15, :40, :45, :50 ingest runs)
     - cron: "5 */2 * * *"
   workflow_dispatch:
     inputs:
