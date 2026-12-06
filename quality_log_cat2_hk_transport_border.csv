@@ -1,0 +1,7 @@
+run_utc,feed,rows_fetched,total_hf_rows,status,note
+2026-12-06T13:33:33Z,hk-mtr-status,10,10,OK,
+2026-12-06T13:33:33Z,hk-journey-time,83,581,OK,
+2026-12-06T13:33:33Z,hk-traffic-speed,4539,27234,OK,
+2026-12-06T13:33:33Z,hk-traffic-news,1,5,OK,
+2026-12-06T13:33:33Z,hk-carpark-vacancy,576,3887,OK,
+2026-12-06T13:33:33Z,hk-border-waiting,16,26,OK,
