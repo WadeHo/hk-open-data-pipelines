@@ -141,5 +141,14 @@ HF_TOKEN=hf_xxx HF_USERNAME=WadeHo python run_cat1_hk_weather_env.py --feed hk-m
 
 ## Notes & Attribution
 
-- **Data Sources**: All datasets are ingested strictly from official government open-data portals (DATA.GOV.HK, HKO, EPD, TD, HA, ImmD, Consumer Council, GLD, AAHK, MTR, NEA Singapore, TEPCO, National Grid ESO, NOAA SWPC) and official public cloud status feeds.
+- **Data Sources**:
+  - *Official Government & Grid Open-Data Portals*: Hong Kong public datasets via [DATA.GOV.HK](https://data.gov.hk/en/terms-and-conditions) (HKO, EPD, TD, HA, ImmD, Consumer Council, GLD, AAHK, MTR), National Environment Agency (NEA Singapore), National Energy System Operator (NESO, formerly National Grid ESO), and NOAA Space Weather Prediction Center (SWPC).
+  - *Public Utility & Operational Status Feeds*: Tokyo Electric Power Company (TEPCO) electricity demand disclosures and official public cloud status feeds.
+- **Licensing & Attribution**:
+  - Repository code is licensed separately from the ingested datasets. All intellectual property rights in the underlying data remain with the respective governments, agencies, and data providers, and datasets are archived "as-is" without implying any official endorsement.
+  - **Hong Kong (DATA.GOV.HK)**: Reused in accordance with the [DATA.GOV.HK Terms and Conditions of Use](https://data.gov.hk/en/terms-and-conditions); intellectual property rights remain with the Government of the HKSAR and the respective providing organizations.
+  - **Singapore (NEA)**: Contains information from NEA made available under the [Singapore Open Data Licence v1.0](https://www.nea.gov.sg/open-data-licence).
+  - **United Kingdom (NESO / formerly National Grid ESO)**: Supported by NESO Open Data under the [NESO Open Data Licence v1.0](https://www.neso.energy/data-portal/neso-open-licence).
+  - **United States (NOAA SWPC)**: Public domain data (CC0-1.0).
+  - **TEPCO & Cloud Status Feeds**: Publicly disclosed operational metrics archived for research and monitoring reference only, subject to each provider's published terms.
 - **Development Workflow**: System architecture, domain formulas, data contracts, and verification gates are designed and audited by the repository owner; Python ETL implementation is produced via spec-driven, AI-assisted development.
