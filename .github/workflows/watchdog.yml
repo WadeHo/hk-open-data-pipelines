@@ -6,8 +6,8 @@ on:
     - cron: "5 */2 * * *"
   workflow_dispatch:
     inputs:
-      test_email:
-        description: "Send a test email to verify Gmail SMTP settings"
+      test_alert:
+        description: "Trigger a test alert to verify GitHub email notification"
         required: false
         default: false
         type: boolean
@@ -38,10 +38,10 @@ jobs:
           ALERT_EMAIL_USER: ${{ secrets.ALERT_EMAIL_USER }}
           ALERT_EMAIL_PASS: ${{ secrets.ALERT_EMAIL_PASS }}
           ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
-          TEST_EMAIL: ${{ github.event.inputs.test_email }}
+          TEST_ALERT: ${{ github.event.inputs.test_alert }}
         run: |
-          if [ "$TEST_EMAIL" = "true" ]; then
-            python watchdog.py --test-email
+          if [ "$TEST_ALERT" = "true" ]; then
+            python watchdog.py --test-alert
           else
             python watchdog.py
           fi
