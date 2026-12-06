@@ -1,5 +1,6 @@
 import os
 import tempfile
+import time
 from pathlib import Path
 
 import pandas as pd
@@ -30,15 +31,24 @@ def sync_monthly_parquet_to_hf(
     sort_by_pk: bool = False,
     assert_unique_pk: bool = False,
 ) -> int:
-    """Pull -> Merge -> Deduplicate -> Atomic Write -> Push to Hugging Face."""
+    """Auto-create repo if needed -> Pull -> Merge -> Deduplicate -> Atomic Push to HF."""
     if new_df is None or new_df.empty:
         return 0
 
     from huggingface_hub import HfApi, hf_hub_download
+    from huggingface_hub.errors import RepositoryNotFoundError
 
     hf_token = os.environ["HF_TOKEN"]
     remote_path = f"data/{month_str}.parquet"
     api = HfApi(token=hf_token)
+
+    # Auto-create brand-new dataset repos and wait briefly for Hub propagation
+    if not api.repo_exists(repo_id=repo_id, repo_type="dataset"):
+        api.create_repo(repo_id=repo_id, repo_type="dataset", exist_ok=True)
+        time.sleep(2.5)
+
+    # Guard against duplicate column names from raw CSVs (e.g. WSD)
+    clean_new = new_df.loc[:, ~new_df.columns.duplicated()].copy()
 
     if api.file_exists(repo_id=repo_id, filename=remote_path, repo_type="dataset"):
         cached_path = hf_hub_download(
@@ -48,21 +58,21 @@ def sync_monthly_parquet_to_hf(
             token=hf_token,
         )
         old_df = pd.read_parquet(cached_path)
-        combined = pd.concat([old_df, new_df], ignore_index=True)
+        old_df = old_df.loc[:, ~old_df.columns.duplicated()]
+        combined = pd.concat([old_df, clean_new], ignore_index=True)
     else:
-        combined = new_df.copy()
+        combined = clean_new
 
-    # 若有指定明確欄位型別（如 hk-microclimate），優先強制對齊防止型別漂移
+    combined = combined.loc[:, ~combined.columns.duplicated()]
+
     if enforce_dtypes:
         combined = _apply_dtypes(combined, enforce_dtypes)
 
-    # 確保主鍵欄位型別一致（與原本 5 個獨立 repo 的 HF Parquet 歷史主鍵格式完全相容）
     if pk_cols and (sort_by_pk or assert_unique_pk):
         for col in pk_cols:
             if col in combined.columns:
                 combined[col] = combined[col].astype("string")
 
-    # 統一其餘 object 欄位為 string，避免跨小時合併觸發 PyArrow 型別衝突
     for col in combined.columns:
         if combined[col].dtype == "object":
             combined[col] = combined[col].astype("string")
@@ -84,13 +94,20 @@ def sync_monthly_parquet_to_hf(
         table = pa.Table.from_pandas(combined, preserve_index=False)
         pq.write_table(table, tmp_file, compression="snappy")
 
-        api.upload_file(
-            path_or_fileobj=str(tmp_file),
-            path_in_repo=remote_path,
-            repo_id=repo_id,
-            repo_type="dataset",
-            commit_message=f"Update {remote_path} ({len(combined)} rows)",
-        )
+        for attempt in range(1, 4):
+            try:
+                api.upload_file(
+                    path_or_fileobj=str(tmp_file),
+                    path_in_repo=remote_path,
+                    repo_id=repo_id,
+                    repo_type="dataset",
+                    commit_message=f"Update {remote_path} ({len(combined)} rows)",
+                )
+                break
+            except RepositoryNotFoundError:
+                if attempt == 3:
+                    raise
+                time.sleep(2.5 * attempt)
 
     print(f"[HF Sync OK] {repo_id}/{remote_path} -> {len(combined)} rows")
     return len(combined)
