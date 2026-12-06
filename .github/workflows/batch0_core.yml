@@ -1,0 +1,70 @@
+name: Hourly Batch 0 Core 5 HK Pipelines Ingest
+
+on:
+  schedule:
+    - cron: "15 * * * *"
+  workflow_dispatch:
+    inputs:
+      feed:
+        description: "Optional single feed to run (leave empty for all 5)"
+        required: false
+        default: ""
+        type: choice
+        options:
+          - ""
+          - "hk-microclimate"
+          - "hk-ae-waiting"
+          - "hk-carpark-vacancy"
+          - "hk-journey-time"
+          - "hk-aqhi"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: monorepo-main-push
+  cancel-in-progress: false
+
+jobs:
+  ingest-batch0-core:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run Batch 0 Core ingestion
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_USERNAME: "WadeHo"
+          TARGET_FEED: ${{ github.event.inputs.feed }}
+        run: |
+          if [ -n "$TARGET_FEED" ]; then
+            python run_batch0_core.py --feed "$TARGET_FEED"
+          else
+            python run_batch0_core.py
+          fi
+
+      - name: Commit quality log (always keep log & repo active)
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if [ -f quality_log_batch0_core.csv ]; then
+            git add quality_log_batch0_core.csv
+            if ! git diff --staged --quiet; then
+              git commit -m "chore: update batch0 core quality log"
+              for i in 1 2 3; do
+                git pull --rebase && git push && break
+                sleep 3
+              done
+            fi
+          fi
