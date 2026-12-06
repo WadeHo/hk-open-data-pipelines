@@ -1,0 +1,9 @@
+run_utc,feed,rows_fetched,total_hf_rows,status,note
+2026-12-06T13:26:23Z,sg-nea-wbgt,47,257,OK,
+2026-12-06T13:26:23Z,jp-tepco-grid,291,476,OK,
+2026-12-06T13:26:23Z,uk-grid-carbon,0,0,ERROR,"404 Client Error. (Request ID: Root=1-6b156287-143f328e1b51d90d4d952c0b;1dacd48e-149d-4a95-896d-56b7021527ec)
+
+Repository Not Found for url: https://huggingface.co/api/datasets/Wad"
+2026-12-06T13:26:23Z,global-cloud-incidents,138,141,OK,
+2026-12-06T13:26:23Z,noaa-space-weather,119,198,OK,
+2026-12-06T13:26:23Z,tw-taipower-generation,0,0,SOFT_ERROR,"HTTPSConnectionPool(host='service.taipower.com.tw', port=443): Max retries exceeded with url: /data/opendata/apply/file/d006001/001.json (Caused by ReadTimeoutError(""HTTPSConnectio"
