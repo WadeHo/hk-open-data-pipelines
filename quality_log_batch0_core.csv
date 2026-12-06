@@ -1,0 +1,6 @@
+run_utc,feed,rows_fetched,total_hf_rows,status,note
+2026-12-06T12:37:24Z,hk-microclimate,50,300,OK,"temp=37,rh=25,psy=25,ashrae_a1=0"
+2026-12-06T12:37:24Z,hk-ae-waiting,18,108,OK,
+2026-12-06T12:37:24Z,hk-carpark-vacancy,576,3353,OK,
+2026-12-06T12:37:24Z,hk-journey-time,83,498,OK,
+2026-12-06T12:37:24Z,hk-aqhi,432,972,OK,
