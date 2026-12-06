@@ -1,0 +1,47 @@
+name: Data Quality Watchdog (All 24 Feeds)
+
+on:
+  schedule:
+    # Run every 2 hours at :05 (staggered away from :15, :40, :45, :50 ingest runs)
+    - cron: "5 */2 * * *"
+  workflow_dispatch:
+    inputs:
+      test_email:
+        description: "Send a test email to verify Gmail SMTP settings"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  watchdog:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run Watchdog Audit
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_USERNAME: "WadeHo"
+          ALERT_EMAIL_USER: ${{ secrets.ALERT_EMAIL_USER }}
+          ALERT_EMAIL_PASS: ${{ secrets.ALERT_EMAIL_PASS }}
+          ALERT_EMAIL_TO: ${{ secrets.ALERT_EMAIL_TO }}
+          TEST_EMAIL: ${{ github.event.inputs.test_email }}
+        run: |
+          if [ "$TEST_EMAIL" = "true" ]; then
+            python watchdog.py --test-email
+          else
+            python watchdog.py
+          fi
