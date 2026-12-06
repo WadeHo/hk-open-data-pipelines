@@ -41,6 +41,11 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           if [ -f quality_log.csv ]; then
             git add quality_log.csv
-            git diff --staged --quiet || git commit -m "chore: update batch1 quality_log.csv"
-            git push
+            if ! git diff --staged --quiet; then
+              git commit -m "chore: update batch1 quality_log.csv"
+              for i in 1 2 3; do
+                git pull --rebase && git push && break
+                sleep 3
+              done
+            fi
           fi
