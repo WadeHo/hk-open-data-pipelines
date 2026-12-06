@@ -1,7 +1,10 @@
 """Read-Only Data Quality Watchdog for hk-open-data-pipelines (24 Feeds).
 
-Audits all 5 batch quality logs + Hugging Face monthly Parquet existence/size,
-and sends a concise Gmail SMTP alert ONLY when a core feed is bugged.
+Audits all 5 batch quality logs + Hugging Face monthly Parquet existence/size.
+Zero-config by default: writes a clean Markdown report to GitHub Actions Step
+Summary and exits non-zero on any anomaly so GitHub automatically emails your
+GitHub account. If ALERT_EMAIL_USER & ALERT_EMAIL_PASS secrets are optionally
+set, it also sends a direct Gmail HTML alert.
 
 Checks performed per core feed:
   1. ERROR status on latest run (hard failure).
@@ -11,9 +14,9 @@ Checks performed per core feed:
   5. Hugging Face `data/YYYY-MM.parquet` file existence & non-zero size check.
 
 Usage:
-    python watchdog.py                   # Full audit + email on anomaly
+    python watchdog.py                   # Full audit (GitHub native alert on fail)
     python watchdog.py --skip-hf         # Audit local quality logs only
-    python watchdog.py --test-email      # Send a test alert email immediately
+    python watchdog.py --test-alert      # Trigger a test alert (verifies email)
     python watchdog.py --self-test       # Run offline unit tests
 """
 
@@ -92,10 +95,10 @@ BATCH_SPECS: List[Tuple[str, float, List[str]]] = [
     ),
 ]
 
-# Known best-effort feeds that should NOT trigger alert emails on their own
+# Known best-effort feeds that should NOT trigger alerts on their own
 SOFT_FAIL_FEEDS = {"hk-water-suspension", "tw-taipower-generation"}
 
-# Event-driven feeds where EMPTY_OK (0 active alerts/incidents) is completely normal
+# Event-driven feeds where EMPTY_OK (0 active alerts/incidents) is normal
 EVENT_EMPTY_OK_FEEDS = {
     "hk-weather-warnings",
     "hk-traffic-news",
@@ -217,7 +220,6 @@ def audit_logs(
 
             # Check 1: Hard ERROR on latest run
             if status in ("ERROR", "FAIL", "FAILED"):
-                # Count consecutive trailing errors
                 trailing_errs = 0
                 for st in reversed(fdf["status"].astype(str).str.upper().tolist()):
                     if st in ("ERROR", "FAIL", "FAILED"):
@@ -276,7 +278,7 @@ def audit_logs(
                         )
                     )
 
-            # Check 4: Same-month total_hf_rows regression (destructive overwrite guard)
+            # Check 4: Same-month total_hf_rows regression
             strict_ok = fdf[fdf["status"].astype(str).str.upper() == "OK"]
             if len(strict_ok) >= 2:
                 prev_row = strict_ok.iloc[-2]
@@ -362,103 +364,94 @@ def audit_hf_parquet(hf_user: str, month_str: str) -> List[AlertItem]:
     return alerts
 
 
-def format_alert_email(
+def write_github_summary(
     alerts: List[AlertItem],
     soft_notes: Dict[str, str],
     now_hkt: datetime,
     is_test: bool = False,
-) -> Tuple[str, str, str]:
+) -> None:
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
     ts_str = now_hkt.strftime("%Y-%m-%d %H:%M HKT")
+
     if is_test:
-        subject = f"[TEST] HK Open Data Watchdog Alert Check ({ts_str})"
-        plain = (
-            f"This is a test alert from hk-open-data-pipelines Watchdog at {ts_str}.\n"
-            "Your Gmail SMTP notification channel is configured and working properly."
+        md = (
+            f"## [TEST] HK Open Data Watchdog Alert\n\n"
+            f"- **Checked at**: `{ts_str}`\n"
+            f"- **Status**: Intentional test failure to verify GitHub email notification.\n"
         )
-        html = (
-            f"<h3>[TEST] HK Open Data Watchdog</h3>"
-            f"<p>Timestamp: <b>{ts_str}</b></p>"
-            f"<p>Your Gmail SMTP notification channel is configured and working properly.</p>"
+    elif not alerts:
+        md = (
+            f"## ✅ HK Open Data Watchdog — All Core Feeds Healthy\n\n"
+            f"- **Checked at**: `{ts_str}`\n"
+            f"- **Core feeds monitored**: 22 healthy (2 soft-fail FYI)\n"
         )
-        return subject, plain, html
+    else:
+        lines = [
+            f"## 🚨 HK Open Data Watchdog — {len(alerts)} Issue(s) Detected",
+            "",
+            f"- **Checked at**: `{ts_str}`",
+            "",
+            "| Severity | Feed | Issue | Detail | Last OK |",
+            "| :--- | :--- | :--- | :--- | :--- |",
+        ]
+        for a in alerts:
+            safe_detail = a.detail.replace("|", "\\|").replace("\n", " ")
+            lines.append(
+                f"| **{a.severity}** | `{a.feed}` | `{a.issue_type}` | {safe_detail} | {a.last_ok_hkt} |"
+            )
+        if soft_notes:
+            lines.append("")
+            lines.append(
+                "**Soft-fail FYI**: "
+                + ", ".join(f"`{k}` ({v})" for k, v in soft_notes.items())
+            )
+        md = "\n".join(lines) + "\n"
 
-    n_crit = sum(1 for a in alerts if a.severity == "CRITICAL")
-    affected = sorted({a.feed for a in alerts})
-    subject = (
-        f"[WATCHDOG ALERT] {len(alerts)} issue(s) across {len(affected)} feed(s) "
-        f"({n_crit} CRITICAL) - {ts_str}"
-    )
-
-    lines = [
-        f"hk-open-data-pipelines Watchdog detected {len(alerts)} issue(s) at {ts_str}:",
-        "",
-    ]
-    for a in alerts:
-        lines.append(
-            f"- [{a.severity}] {a.feed} ({a.issue_type}): {a.detail} | Last OK: {a.last_ok_hkt} | Log: {a.batch_log}"
-        )
-    if soft_notes:
-        lines.append("")
-        lines.append("Soft-fail feeds (FYI only):")
-        for k, v in soft_notes.items():
-            lines.append(f"- {k}: {v}")
-    plain = "\n".join(lines)
-
-    rows_html = "".join(
-        f"<tr>"
-        f"<td style='padding:6px;border:1px solid #ddd;'><b>{a.severity}</b></td>"
-        f"<td style='padding:6px;border:1px solid #ddd;'><code>{a.feed}</code></td>"
-        f"<td style='padding:6px;border:1px solid #ddd;'>{a.issue_type}</td>"
-        f"<td style='padding:6px;border:1px solid #ddd;'>{a.detail}</td>"
-        f"<td style='padding:6px;border:1px solid #ddd;'>{a.last_ok_hkt}</td>"
-        f"</tr>"
-        for a in alerts
-    )
-    html = f"""
-    <html><body style="font-family: -apple-system, BlinkMacSystemFont, sans-serif;">
-      <h3 style="color:#b91c1c;">hk-open-data-pipelines Watchdog Alert</h3>
-      <p>Checked at: <b>{ts_str}</b> | Issues: <b>{len(alerts)}</b> | Affected feeds: <b>{len(affected)}</b></p>
-      <table style="border-collapse:collapse;font-size:13px;">
-        <thead>
-          <tr style="background:#f3f4f6;">
-            <th style="padding:6px;border:1px solid #ddd;">Severity</th>
-            <th style="padding:6px;border:1px solid #ddd;">Feed</th>
-            <th style="padding:6px;border:1px solid #ddd;">Issue</th>
-            <th style="padding:6px;border:1px solid #ddd;">Detail</th>
-            <th style="padding:6px;border:1px solid #ddd;">Last OK</th>
-          </tr>
-        </thead>
-        <tbody>{rows_html}</tbody>
-      </table>
-      <p style="font-size:12px;color:#6b7280;margin-top:12px;">
-        Soft-fail FYI: {', '.join(f'{k} ({v})' for k, v in soft_notes.items()) or 'None'}
-      </p>
-    </body></html>
-    """
-    return subject, plain, html
+    if summary_path:
+        with open(summary_path, "a", encoding="utf-8") as f:
+            f.write(md)
 
 
-def send_gmail_alert(subject: str, plain_body: str, html_body: str) -> None:
+def maybe_send_gmail_alert(
+    alerts: List[AlertItem],
+    soft_notes: Dict[str, str],
+    now_hkt: datetime,
+    is_test: bool = False,
+) -> bool:
+    """Optionally send direct Gmail alert if ALERT_EMAIL_USER/PASS secrets are set."""
     smtp_user = os.environ.get("ALERT_EMAIL_USER", "").strip()
     smtp_pass = os.environ.get("ALERT_EMAIL_PASS", "").strip()
-    to_addr = os.environ.get("ALERT_EMAIL_TO", "").strip() or smtp_user
-
     if not smtp_user or not smtp_pass:
-        raise RuntimeError(
-            "Missing ALERT_EMAIL_USER or ALERT_EMAIL_PASS in environment/GitHub Secrets."
+        print("[INFO] Custom Gmail secrets not set; relying on GitHub Actions native email alert.")
+        return False
+
+    to_addr = os.environ.get("ALERT_EMAIL_TO", "").strip() or smtp_user
+    ts_str = now_hkt.strftime("%Y-%m-%d %H:%M HKT")
+    if is_test:
+        subject = f"[TEST] HK Open Data Watchdog ({ts_str})"
+        plain = f"Test alert from hk-open-data-pipelines Watchdog at {ts_str}."
+    else:
+        affected = sorted({a.feed for a in alerts})
+        subject = f"[WATCHDOG ALERT] {len(alerts)} issue(s) across {len(affected)} feed(s) - {ts_str}"
+        plain = "\n".join(
+            [f"Checked at {ts_str}:"]
+            + [
+                f"- [{a.severity}] {a.feed} ({a.issue_type}): {a.detail} | Last OK: {a.last_ok_hkt}"
+                for a in alerts
+            ]
         )
 
     msg = EmailMessage()
     msg["Subject"] = subject
     msg["From"] = f"HK Data Watchdog <{smtp_user}>"
     msg["To"] = to_addr
-    msg.set_content(plain_body)
-    msg.add_alternative(html_body, subtype="html")
+    msg.set_content(plain)
 
     with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=25) as server:
         server.login(smtp_user, smtp_pass)
         server.send_message(msg)
-    print(f"[EMAIL SENT] To={to_addr} | Subject={subject}")
+    print(f"[GMAIL SENT] To={to_addr} | Subject={subject}")
+    return True
 
 
 def run_self_test() -> None:
@@ -469,7 +462,6 @@ def run_self_test() -> None:
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
-        # 1. All healthy (with soft-fail ERROR and event EMPTY_OK) -> 0 alerts
         for log_name, _, feeds in BATCH_SPECS:
             rows = []
             for f in feeds:
@@ -488,9 +480,7 @@ def run_self_test() -> None:
         alerts, _ = audit_logs(tmp_dir, now_utc=now)
         assert len(alerts) == 0, f"Expected 0 alerts on healthy logs, got: {alerts}"
 
-        # 2. Inject 3 bugs in batch0: ERROR + STALE + ROW_REGRESSION
         b0 = pd.read_csv(tmp_dir / "quality_log_batch0_core.csv")
-        # Bug A: hk-aqhi latest run ERROR
         b0 = pd.concat(
             [
                 b0,
@@ -501,17 +491,15 @@ def run_self_test() -> None:
             ],
             ignore_index=True,
         )
-        # Bug B: hk-ae-waiting stale (5h old)
         b0.loc[b0["feed"] == "hk-ae-waiting", "run_utc"] = stale_time
-        # Bug C: hk-microclimate row regression (100 -> 80)
         b0.loc[(b0["feed"] == "hk-microclimate") & (b0["run_utc"] == ok_time), "total_hf_rows"] = 80
         b0.to_csv(tmp_dir / "quality_log_batch0_core.csv", index=False)
 
         alerts2, _ = audit_logs(tmp_dir, now_utc=now)
         found = {(a.feed, a.issue_type) for a in alerts2}
-        assert ("hk-aqhi", "RUN_ERROR") in found, f"Missing RUN_ERROR: {found}"
-        assert ("hk-ae-waiting", "STALE_DATA") in found, f"Missing STALE_DATA: {found}"
-        assert ("hk-microclimate", "ROW_REGRESSION") in found, f"Missing ROW_REGRESSION: {found}"
+        assert ("hk-aqhi", "RUN_ERROR") in found
+        assert ("hk-ae-waiting", "STALE_DATA") in found
+        assert ("hk-microclimate", "ROW_REGRESSION") in found
 
     print("[PASS] Watchdog offline self-test passed (healthy=0 alerts, injected 3/3 bugs caught).")
 
@@ -520,8 +508,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Read-only Watchdog for hk-open-data-pipelines.")
     parser.add_argument("--self-test", action="store_true", help="Run offline unit tests.")
     parser.add_argument("--skip-hf", action="store_true", help="Skip Hugging Face Parquet file checks.")
-    parser.add_argument("--no-email", action="store_true", help="Print alerts only without sending email.")
-    parser.add_argument("--test-email", action="store_true", help="Send a test email and exit.")
+    parser.add_argument("--test-alert", action="store_true", help="Trigger an intentional test alert.")
     args = parser.parse_args()
 
     if args.self_test:
@@ -531,10 +518,11 @@ def main() -> None:
     now_utc = datetime.now(timezone.utc)
     now_hkt = now_utc.astimezone(HKT)
 
-    if args.test_email:
-        subj, plain, html = format_alert_email([], {}, now_hkt, is_test=True)
-        send_gmail_alert(subj, plain, html)
-        return
+    if args.test_alert:
+        write_github_summary([], {}, now_hkt, is_test=True)
+        maybe_send_gmail_alert([], {}, now_hkt, is_test=True)
+        print("[TEST ALERT] Exiting with code 1 so GitHub sends a failure notification email.")
+        sys.exit(1)
 
     base_dir = Path(".")
     alerts, soft_notes = audit_logs(base_dir, now_utc=now_utc)
@@ -544,17 +532,16 @@ def main() -> None:
         month_str = now_hkt.strftime("%Y-%m")
         alerts.extend(audit_hf_parquet(hf_user=hf_user, month_str=month_str))
 
+    write_github_summary(alerts, soft_notes, now_hkt)
+
     if not alerts:
         print(f"[WATCHDOG OK] All core feeds healthy at {now_hkt.strftime('%Y-%m-%d %H:%M HKT')}.")
         return
 
-    subj, plain, html = format_alert_email(alerts, soft_notes, now_hkt)
-    print(plain)
+    for a in alerts:
+        print(f"[{a.severity}] {a.feed} ({a.issue_type}): {a.detail} | Last OK: {a.last_ok_hkt}")
 
-    if not args.no_email:
-        send_gmail_alert(subj, plain, html)
-
-    # Exit non-zero so GitHub Actions also marks the Watchdog run red for visibility
+    maybe_send_gmail_alert(alerts, soft_notes, now_hkt)
     sys.exit(1)
 
 
