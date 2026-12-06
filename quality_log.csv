@@ -32,3 +32,11 @@ run_utc,feed,rows_fetched,total_hf_rows,status,note
 2026-12-05T07:57:51Z,hk-heat-index,100,200,OK,
 2026-12-05T07:57:51Z,hk-epd-pollutants,432,432,OK,
 2026-12-05T07:57:51Z,hk-weather-warnings,1,1,OK,
+2026-12-06T04:18:34Z,hk-solar-uv,2,14,OK,
+2026-12-06T04:18:34Z,hk-lightning,1,4,OK,
+2026-12-06T04:18:34Z,hk-tide,7,56,OK,
+2026-12-06T04:18:34Z,hk-water-suspension,0,0,SOFT_ERROR,"HTTPSConnectionPool(host='www.esd.wsd.gov.hk', port=443): Max retries exceeded with url: /wsms_open_data/WSMS_OPEN_DATA(all).csv (Caused by ConnectTimeoutError(<HTTPSConnection(hos"
+2026-12-06T04:18:34Z,hk-pressure,12,72,OK,
+2026-12-06T04:18:34Z,hk-heat-index,100,600,OK,
+2026-12-06T04:18:34Z,hk-epd-pollutants,432,792,OK,
+2026-12-06T04:18:34Z,hk-weather-warnings,1,5,OK,
