@@ -19,3 +19,9 @@ Repository Not Found for url: https://huggingface.co/api/datasets/Wad"
 2026-12-06T16:47:11Z,global-cloud-incidents,138,141,OK,
 2026-12-06T16:47:11Z,noaa-space-weather,120,248,OK,
 2026-12-06T16:47:11Z,tw-taipower-generation,0,0,SOFT_ERROR,Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0)
+2026-12-06T21:31:43Z,sg-nea-wbgt,48,400,OK,
+2026-12-06T21:31:43Z,jp-tepco-grid,84,556,OK,
+2026-12-06T21:31:43Z,uk-grid-carbon,1,3,OK,
+2026-12-06T21:31:43Z,global-cloud-incidents,138,142,OK,
+2026-12-06T21:31:43Z,noaa-space-weather,122,308,OK,
+2026-12-06T21:31:43Z,tw-taipower-generation,0,0,SOFT_ERROR,Unexpected UTF-8 BOM (decode using utf-8-sig): line 1 column 1 (char 0)
