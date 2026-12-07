@@ -1,12 +1,12 @@
 """Category 5 — Global Power Grids, Cloud Outages & Space Weather (6 Hourly Feeds).
 
 Feeds:
-  - sg-nea-wbgt             (Singapore NEA WBGT & Air Temperature)
-  - jp-tepco-grid           (Japan TEPCO Regional Power Grid Demand)
-  - uk-grid-carbon          (UK National Grid Carbon Intensity & Fuel Mix) [NEW]
-  - global-cloud-incidents  (GCP + Cloudflare + GitHub + Azure + AWS) [UPGRADED]
-  - noaa-space-weather      (NOAA SWPC Kp-index & 1-min solar wind)
-  - tw-taipower-generation  (Taiwan Taipower unit generation, Soft-fail)
+- sg-nea-wbgt             (Singapore NEA WBGT & Air Temperature)
+- jp-tepco-grid           (Japan TEPCO Regional Power Grid Demand)
+- uk-grid-carbon          (UK National Grid Carbon Intensity & Fuel Mix) [NEW]
+- global-cloud-incidents  (GCP + Cloudflare + GitHub + Azure + AWS) [UPGRADED]
+- noaa-space-weather      (NOAA SWPC Kp-index & 1-min solar wind)
+- tw-taipower-generation  (Taiwan Taipower unit generation, Soft-fail)
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import csv
 import io
+import json
 import os
 import re
 import sys
@@ -118,26 +119,30 @@ def fetch_sg_nea_wbgt(session: requests.Session) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def fetch_tw_taipower(session: requests.Session, now_hkt: datetime) -> pd.DataFrame:
-    resp = session.get(TW_TAIPOWER_URL, timeout=(10, 30))
-    resp.raise_for_status()
-    payload = resp.json()
+def parse_tw_taipower_bytes(raw_bytes: bytes, now_hkt: datetime) -> pd.DataFrame:
+    payload = json.loads(raw_bytes.decode("utf-8-sig"))
     snap_time = now_hkt.strftime("%Y-%m-%dT%H:00:00+08:00")
     if isinstance(payload, list):
         df = pd.DataFrame(payload)
         df["snapshot_hkt"] = snap_time
         return df
     if isinstance(payload, dict):
-        ts = str(payload.get("", snap_time))
+        ts = str(payload.get("datetime") or payload.get("") or snap_time).strip() or snap_time
         records = payload.get("aaData") or payload.get("dataset") or []
         if records and isinstance(records[0], dict):
             df = pd.DataFrame(records)
-            df["snapshot_hkt"] = snap_time
+            df["snapshot_hkt"] = ts
             return df
         if records and isinstance(records[0], list):
             rows = [{"snapshot_hkt": ts, **{f"col_{i}": str(v) for i, v in enumerate(r)}} for r in records]
             return pd.DataFrame(rows)
     return pd.DataFrame()
+
+
+def fetch_tw_taipower(session: requests.Session, now_hkt: datetime) -> pd.DataFrame:
+    resp = session.get(TW_TAIPOWER_URL, timeout=(10, 30))
+    resp.raise_for_status()
+    return parse_tw_taipower_bytes(resp.content, now_hkt)
 
 
 def fetch_jp_tepco(session: requests.Session) -> pd.DataFrame:
@@ -343,6 +348,10 @@ def run_self_test() -> None:
         "AWS",
     )
     assert len(rss_rows) == 1 and rss_rows[0]["provider"] == "AWS"
+
+    bom_payload = '\ufeff{"datetime": "2026-12-07 10:50", "aaData": [["核能", "核三#1", "951.0"]]}'.encode("utf-8")
+    df_tw = parse_tw_taipower_bytes(bom_payload, datetime(2026, 12, 7, 11, 0, tzinfo=HKT))
+    assert len(df_tw) == 1 and df_tw.loc[0, "snapshot_hkt"] == "2026-12-07 10:50"
     print("[PASS] Category 5 (Global Grid & Cloud) self-test passed.")
 
 
