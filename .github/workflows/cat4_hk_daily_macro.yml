@@ -1,8 +1,6 @@
 name: Cat 4 — Daily HK Macro, Prices, Aviation & Forecast (6 Feeds)
 
 on:
-  schedule:
-    - cron: "13 1 * * *"
   workflow_dispatch:
     inputs:
       feed:
