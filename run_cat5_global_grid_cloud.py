@@ -1,12 +1,12 @@
 """Category 5 — Global Power Grids, Cloud Outages & Space Weather (6 Hourly Feeds).
 
 Feeds:
-- sg-nea-wbgt             (Singapore NEA WBGT & Air Temperature)
-- jp-tepco-grid           (Japan TEPCO Regional Power Grid Demand)
-- uk-grid-carbon          (UK National Grid Carbon Intensity & Fuel Mix) [NEW]
-- global-cloud-incidents  (GCP + Cloudflare + GitHub + Azure + AWS) [UPGRADED]
-- noaa-space-weather      (NOAA SWPC Kp-index & 1-min solar wind)
-- tw-taipower-generation  (Taiwan Taipower unit generation, Soft-fail)
+  - sg-nea-wbgt             (Singapore NEA WBGT & Air Temperature)
+  - jp-tepco-grid           (Japan TEPCO Regional Power Grid Demand)
+  - uk-grid-carbon          (UK National Grid Carbon Intensity & Fuel Mix)
+  - global-cloud-incidents  (GCP + Cloudflare + GitHub + Azure + AWS)
+  - noaa-space-weather      (NOAA SWPC Kp-index & 1-min solar wind)
+  - tw-taipower-generation  (Taiwan Taipower unit generation — English snake_case, Soft-fail)
 """
 
 from __future__ import annotations
@@ -22,14 +22,20 @@ import traceback
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Callable, Dict, List
 
+import numpy as np
 import pandas as pd
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from hf_sync import sync_monthly_parquet_to_hf
+from hf_sync import (
+    drop_cjk_and_unnamed_cols,
+    parse_numeric_series,
+    sync_monthly_parquet_to_hf,
+    to_hkt_and_utc_columns,
+)
 
 HKT = timezone(timedelta(hours=8))
 LOG_PATH = Path("quality_log_cat5_global_grid_cloud.csv")
@@ -71,6 +77,21 @@ def _strip_ns(tag: str) -> str:
     return tag.split("}", 1)[-1].strip()
 
 
+def _find_col(df: pd.DataFrame, *candidates: str) -> str | None:
+    lower_map = {str(c).strip().lower(): c for c in df.columns}
+    for cand in candidates:
+        if cand.lower() in lower_map:
+            return lower_map[cand.lower()]
+    return None
+
+
+def _attach_ingested(out: pd.DataFrame, src: pd.DataFrame) -> pd.DataFrame:
+    for col in ("ingested_utc", "ingested_hkt"):
+        if col in src.columns:
+            out[col] = src[col].astype("string")
+    return out
+
+
 def append_log(row: dict) -> None:
     file_exists = LOG_PATH.exists()
     fieldnames = ["run_utc", "feed", "rows_fetched", "total_hf_rows", "status", "note"]
@@ -79,6 +100,28 @@ def append_log(row: dict) -> None:
         if not file_exists:
             writer.writeheader()
         writer.writerow(row)
+
+
+# --- sg-nea-wbgt ---
+def normalize_sg_nea_wbgt(df: pd.DataFrame) -> pd.DataFrame:
+    if df is None or df.empty:
+        return pd.DataFrame()
+    src = drop_cjk_and_unnamed_cols(df)
+    ts_col = _find_col(src, "timestamp_hkt", "timestamp", "ingested_hkt")
+    ts_hkt, ts_utc = to_hkt_and_utc_columns(src[ts_col], default_tz="Asia/Singapore")
+    out = pd.DataFrame(
+        {
+            "timestamp_hkt": ts_hkt,
+            "timestamp_utc": ts_utc,
+            "metric_type": src[_find_col(src, "metric_type")].astype("string").str.strip(),
+            "station_id": src[_find_col(src, "station_id")].astype("string").str.strip(),
+            "station_name": src[_find_col(src, "station_name")].astype("string").str.strip(),
+            "value": parse_numeric_series(src[_find_col(src, "value")]),
+            "heat_stress": src[_find_col(src, "heat_stress")].astype("string").str.strip() if _find_col(src, "heat_stress") else pd.Series("", index=src.index, dtype="string"),
+        },
+        index=src.index,
+    )
+    return _attach_ingested(out, src)
 
 
 def fetch_sg_nea_wbgt(session: requests.Session) -> pd.DataFrame:
@@ -96,7 +139,7 @@ def fetch_sg_nea_wbgt(session: requests.Session) -> pd.DataFrame:
                 "timestamp": ts,
                 "station_id": str(st.get("id", "")),
                 "station_name": str(st.get("name", "")),
-                "value": str(r.get("wbgt", "")),
+                "value": r.get("wbgt"),
                 "heat_stress": str(r.get("heatStress", "")),
             })
 
@@ -113,10 +156,61 @@ def fetch_sg_nea_wbgt(session: requests.Session) -> pd.DataFrame:
                 "timestamp": ts,
                 "station_id": sid,
                 "station_name": station_map.get(sid, ""),
-                "value": str(item.get("value", "")),
+                "value": item.get("value"),
                 "heat_stress": "",
             })
-    return pd.DataFrame(rows)
+    return normalize_sg_nea_wbgt(pd.DataFrame(rows))
+
+
+# --- tw-taipower-generation ---
+def normalize_tw_taipower(df: pd.DataFrame) -> pd.DataFrame:
+    """Translate Traditional Chinese Taipower headers to clean English snake_case & float64 MW/pct."""
+    if df is None or df.empty:
+        return pd.DataFrame()
+    # Map BEFORE dropping CJK headers so legacy Chinese columns are preserved cleanly
+    col_map = {
+        "機組類型": "fuel_type",
+        "機組名稱": "unit_name",
+        "裝置容量(MW)": "installed_capacity_mw",
+        "淨發電量(MW)": "net_generation_mw",
+        "淨發電量/裝置容量比(%)": "utilization_pct",
+        "備註": "remark",
+        "col_0": "fuel_type",
+        "col_1": "unit_name",
+        "col_2": "installed_capacity_mw",
+        "col_3": "net_generation_mw",
+        "col_4": "utilization_pct",
+        "col_5": "remark",
+    }
+    src = df.rename(columns={k: v for k, v in col_map.items() if k in df.columns}).copy()
+    src = src.loc[:, ~src.columns.duplicated()]
+    src = drop_cjk_and_unnamed_cols(src)
+
+    ts_col = _find_col(src, "timestamp_hkt", "snapshot_hkt", "ingested_hkt")
+    ts_hkt, ts_utc = to_hkt_and_utc_columns(src[ts_col], default_tz="Asia/Taipei")
+
+    def _s(col: str) -> pd.Series:
+        c = _find_col(src, col)
+        return src[c].astype("string").str.strip() if c else pd.Series("", index=src.index, dtype="string")
+
+    def _n(col: str) -> pd.Series:
+        c = _find_col(src, col)
+        return parse_numeric_series(src[c]) if c else pd.Series(np.nan, index=src.index, dtype="float64")
+
+    out = pd.DataFrame(
+        {
+            "timestamp_hkt": ts_hkt,
+            "timestamp_utc": ts_utc,
+            "fuel_type": _s("fuel_type"),
+            "unit_name": _s("unit_name"),
+            "installed_capacity_mw": _n("installed_capacity_mw"),
+            "net_generation_mw": _n("net_generation_mw"),
+            "utilization_pct": _n("utilization_pct"),
+            "remark": _s("remark"),
+        },
+        index=src.index,
+    )
+    return _attach_ingested(out, src)
 
 
 def parse_tw_taipower_bytes(raw_bytes: bytes, now_hkt: datetime) -> pd.DataFrame:
@@ -125,17 +219,17 @@ def parse_tw_taipower_bytes(raw_bytes: bytes, now_hkt: datetime) -> pd.DataFrame
     if isinstance(payload, list):
         df = pd.DataFrame(payload)
         df["snapshot_hkt"] = snap_time
-        return df
+        return normalize_tw_taipower(df)
     if isinstance(payload, dict):
         ts = str(payload.get("datetime") or payload.get("") or snap_time).strip() or snap_time
         records = payload.get("aaData") or payload.get("dataset") or []
         if records and isinstance(records[0], dict):
             df = pd.DataFrame(records)
             df["snapshot_hkt"] = ts
-            return df
+            return normalize_tw_taipower(df)
         if records and isinstance(records[0], list):
             rows = [{"snapshot_hkt": ts, **{f"col_{i}": str(v) for i, v in enumerate(r)}} for r in records]
-            return pd.DataFrame(rows)
+            return normalize_tw_taipower(pd.DataFrame(rows))
     return pd.DataFrame()
 
 
@@ -143,6 +237,35 @@ def fetch_tw_taipower(session: requests.Session, now_hkt: datetime) -> pd.DataFr
     resp = session.get(TW_TAIPOWER_URL, timeout=(10, 30))
     resp.raise_for_status()
     return parse_tw_taipower_bytes(resp.content, now_hkt)
+
+
+# --- jp-tepco-grid ---
+def normalize_jp_tepco(df: pd.DataFrame) -> pd.DataFrame:
+    if df is None or df.empty:
+        return pd.DataFrame()
+    src = drop_cjk_and_unnamed_cols(df)
+
+    if "timestamp_hkt" in src.columns:
+        ts_hkt, ts_utc = to_hkt_and_utc_columns(src["timestamp_hkt"], default_tz="Asia/Hong_Kong")
+    else:
+        dt_jst = src["date_jst"].astype("string").str.strip() + " " + src["time_jst"].astype("string").str.strip()
+        ts_hkt, ts_utc = to_hkt_and_utc_columns(dt_jst, default_tz="Asia/Tokyo")
+
+    out = pd.DataFrame(
+        {
+            "timestamp_hkt": ts_hkt,
+            "timestamp_utc": ts_utc,
+            "grid_area": src["grid_area"].astype("string").str.strip() if "grid_area" in src.columns else pd.Series("TEPCO", index=src.index, dtype="string"),
+            "date_jst": src["date_jst"].astype("string").str.strip() if "date_jst" in src.columns else pd.Series("", index=src.index, dtype="string"),
+            "time_jst": src["time_jst"].astype("string").str.strip() if "time_jst" in src.columns else pd.Series("", index=src.index, dtype="string"),
+            "actual_demand_10mw": parse_numeric_series(src["actual_demand_10mw"]),
+            "forecast_demand_10mw": parse_numeric_series(src["forecast_demand_10mw"]),
+            "usage_rate_pct": parse_numeric_series(src["usage_rate_pct"]),
+            "supply_capacity_10mw": parse_numeric_series(src["supply_capacity_10mw"]),
+        },
+        index=src.index,
+    )
+    return _attach_ingested(out, src)
 
 
 def fetch_jp_tepco(session: requests.Session) -> pd.DataFrame:
@@ -166,10 +289,50 @@ def fetch_jp_tepco(session: requests.Session) -> pd.DataFrame:
                 "usage_rate_pct": r[4].strip() if len(r) > 4 else "",
                 "supply_capacity_10mw": r[5].strip() if len(r) > 5 else "",
             })
-    return pd.DataFrame(rows)
+    return normalize_jp_tepco(pd.DataFrame(rows))
 
 
-# --- uk-grid-carbon (NEW) ---
+# --- uk-grid-carbon ---
+UK_FUEL_COLS = [
+    "biomass_pct",
+    "coal_pct",
+    "imports_pct",
+    "gas_pct",
+    "nuclear_pct",
+    "other_pct",
+    "hydro_pct",
+    "solar_pct",
+    "wind_pct",
+]
+
+
+def normalize_uk_grid_carbon(df: pd.DataFrame) -> pd.DataFrame:
+    if df is None or df.empty:
+        return pd.DataFrame()
+    src = drop_cjk_and_unnamed_cols(df)
+    ts_col = _find_col(src, "from_utc", "timestamp_utc", "timestamp_hkt")
+    ts_hkt, ts_utc = to_hkt_and_utc_columns(src[ts_col], default_tz="UTC")
+
+    data: Dict[str, Any] = {
+        "timestamp_hkt": ts_hkt,
+        "timestamp_utc": ts_utc,
+        "from_utc": src["from_utc"].astype("string").str.strip() if "from_utc" in src.columns else pd.Series("", index=src.index, dtype="string"),
+        "to_utc": src["to_utc"].astype("string").str.strip() if "to_utc" in src.columns else pd.Series("", index=src.index, dtype="string"),
+        "intensity_forecast_gco2_kwh": parse_numeric_series(src["intensity_forecast_gco2_kwh"]),
+        "intensity_actual_gco2_kwh": parse_numeric_series(src["intensity_actual_gco2_kwh"]),
+        "intensity_index": src["intensity_index"].astype("string").str.strip() if "intensity_index" in src.columns else pd.Series("", index=src.index, dtype="string"),
+    }
+    extra_pct_cols = [c for c in src.columns if str(c).endswith("_pct") and c not in UK_FUEL_COLS]
+    for fc in UK_FUEL_COLS + extra_pct_cols:
+        if fc in src.columns:
+            data[fc] = parse_numeric_series(src[fc])
+        else:
+            data[fc] = pd.Series(np.nan, index=src.index, dtype="float64")
+
+    out = pd.DataFrame(data, index=src.index)
+    return _attach_ingested(out, src)
+
+
 def parse_uk_grid(intensity_payload: Dict[str, Any], gen_payload: Dict[str, Any]) -> pd.DataFrame:
     i_data = (intensity_payload.get("data") or [{}])[0]
     g_data = gen_payload.get("data") or {}
@@ -185,7 +348,7 @@ def parse_uk_grid(intensity_payload: Dict[str, Any], gen_payload: Dict[str, Any]
         if isinstance(fuel, dict) and fuel.get("fuel"):
             key = f"{str(fuel['fuel']).strip().lower()}_pct"
             row[key] = pd.to_numeric(fuel.get("perc"), errors="coerce")
-    return pd.DataFrame([row]) if row["from_utc"] else pd.DataFrame()
+    return normalize_uk_grid_carbon(pd.DataFrame([row])) if row["from_utc"] else pd.DataFrame()
 
 
 def fetch_uk_grid_carbon(session: requests.Session) -> pd.DataFrame:
@@ -196,7 +359,54 @@ def fetch_uk_grid_carbon(session: requests.Session) -> pd.DataFrame:
     return parse_uk_grid(r_i.json(), r_g.json())
 
 
-# --- global-cloud-incidents (UPGRADED: GCP + Cloudflare + GitHub + Azure + AWS) ---
+# --- global-cloud-incidents ---
+def _to_iso_utc_str(series: pd.Series) -> pd.Series:
+    raw = series.astype("string").str.strip()
+    _, dt_utc = to_hkt_and_utc_columns(raw, default_tz="UTC")
+    iso = dt_utc.dt.strftime("%Y-%m-%dT%H:%M:%SZ").astype("string")
+    return iso.where(dt_utc.notna(), raw.fillna(""))
+
+
+def normalize_cloud_incidents(df: pd.DataFrame) -> pd.DataFrame:
+    if df is None or df.empty:
+        return pd.DataFrame()
+    src = drop_cjk_and_unnamed_cols(df)
+    upd_raw = src["updated_utc"] if "updated_utc" in src.columns else pd.Series("", index=src.index, dtype="string")
+    beg_raw = src["begin_utc"] if "begin_utc" in src.columns else pd.Series("", index=src.index, dtype="string")
+    end_raw = src["end_utc"] if "end_utc" in src.columns else pd.Series("", index=src.index, dtype="string")
+
+    ts_hkt, ts_utc = to_hkt_and_utc_columns(upd_raw, default_tz="UTC")
+    if ts_utc.isna().any():
+        b_hkt, b_utc = to_hkt_and_utc_columns(beg_raw, default_tz="UTC")
+        ts_hkt = ts_hkt.fillna(b_hkt)
+        ts_utc = ts_utc.fillna(b_utc)
+    if ts_utc.isna().any() and "ingested_utc" in src.columns:
+        i_hkt, i_utc = to_hkt_and_utc_columns(src["ingested_utc"], default_tz="UTC")
+        ts_hkt = ts_hkt.fillna(i_hkt)
+        ts_utc = ts_utc.fillna(i_utc)
+
+    def _s(col: str) -> pd.Series:
+        return src[col].astype("string").str.strip() if col in src.columns else pd.Series("", index=src.index, dtype="string")
+
+    out = pd.DataFrame(
+        {
+            "timestamp_hkt": ts_hkt,
+            "timestamp_utc": ts_utc,
+            "provider": _s("provider"),
+            "incident_id": _s("incident_id"),
+            "title": _s("title"),
+            "status": _s("status"),
+            "severity": _s("severity"),
+            "service_or_region": _s("service_or_region"),
+            "begin_utc": _to_iso_utc_str(beg_raw),
+            "end_utc": _to_iso_utc_str(end_raw),
+            "updated_utc": _to_iso_utc_str(upd_raw),
+        },
+        index=src.index,
+    )
+    return _attach_ingested(out, src)
+
+
 def _parse_rss_incidents(xml_bytes: bytes, provider: str, limit: int = 30) -> List[Dict[str, Any]]:
     root = ET.fromstring(xml_bytes)
     rows: List[Dict[str, Any]] = []
@@ -297,7 +507,31 @@ def fetch_cloud_incidents(session: requests.Session) -> pd.DataFrame:
     except Exception as exc:
         print(f"[WARN] AWS RSS fetch skipped: {exc}")
 
-    return pd.DataFrame(rows)
+    return normalize_cloud_incidents(pd.DataFrame(rows))
+
+
+# --- noaa-space-weather ---
+def normalize_noaa_space_weather(df: pd.DataFrame) -> pd.DataFrame:
+    if df is None or df.empty:
+        return pd.DataFrame()
+    src = drop_cjk_and_unnamed_cols(df)
+    ts_col = _find_col(src, "time_tag", "timestamp_utc", "timestamp_hkt")
+    ts_hkt, ts_utc = to_hkt_and_utc_columns(src[ts_col], default_tz="UTC")
+    out = pd.DataFrame(
+        {
+            "timestamp_hkt": ts_hkt,
+            "timestamp_utc": ts_utc,
+            "source": src["source"].astype("string").str.strip(),
+            "time_tag": src["time_tag"].astype("string").str.strip() if "time_tag" in src.columns else ts_utc.dt.strftime("%Y-%m-%dT%H:%M:%SZ").astype("string"),
+            "kp": parse_numeric_series(src["kp"]),
+            "a_running": parse_numeric_series(src["a_running"]),
+            "proton_speed": parse_numeric_series(src["proton_speed"]),
+            "proton_density": parse_numeric_series(src["proton_density"]),
+            "proton_temperature": parse_numeric_series(src["proton_temperature"]),
+        },
+        index=src.index,
+    )
+    return _attach_ingested(out, src)
 
 
 def fetch_noaa_space_weather(session: requests.Session) -> pd.DataFrame:
@@ -312,11 +546,11 @@ def fetch_noaa_space_weather(session: requests.Session) -> pd.DataFrame:
             rows.append({
                 "source": "kp_index",
                 "time_tag": str(rec.get("time_tag", "")),
-                "kp": str(rec.get("Kp", "")),
-                "a_running": str(rec.get("a_running", "")),
-                "proton_speed": "",
-                "proton_density": "",
-                "proton_temperature": "",
+                "kp": rec.get("Kp"),
+                "a_running": rec.get("a_running"),
+                "proton_speed": np.nan,
+                "proton_density": np.nan,
+                "proton_temperature": np.nan,
             })
 
     r_w = session.get(NOAA_WIND_URL, timeout=(10, 25))
@@ -327,13 +561,105 @@ def fetch_noaa_space_weather(session: requests.Session) -> pd.DataFrame:
             rows.append({
                 "source": "solar_wind_1m",
                 "time_tag": str(item.get("time_tag", "")),
-                "kp": "",
-                "a_running": "",
-                "proton_speed": str(item.get("proton_speed", "")),
-                "proton_density": str(item.get("proton_density", "")),
-                "proton_temperature": str(item.get("proton_temperature", "")),
+                "kp": np.nan,
+                "a_running": np.nan,
+                "proton_speed": item.get("proton_speed"),
+                "proton_density": item.get("proton_density"),
+                "proton_temperature": item.get("proton_temperature"),
             })
-    return pd.DataFrame(rows)
+    return normalize_noaa_space_weather(pd.DataFrame(rows))
+
+
+FEED_CONFIGS: Dict[str, Dict[str, Any]] = {
+    "sg-nea-wbgt": {
+        "normalizer": normalize_sg_nea_wbgt,
+        "pk_cols": ["metric_type", "timestamp_hkt", "station_id"],
+        "dtypes": {
+            "timestamp_hkt": "string",
+            "timestamp_utc": "datetime64[us, UTC]",
+            "metric_type": "string",
+            "station_id": "string",
+            "station_name": "string",
+            "value": "float64",
+            "heat_stress": "string",
+        },
+    },
+    "jp-tepco-grid": {
+        "normalizer": normalize_jp_tepco,
+        "pk_cols": ["grid_area", "timestamp_hkt"],
+        "dtypes": {
+            "timestamp_hkt": "string",
+            "timestamp_utc": "datetime64[us, UTC]",
+            "grid_area": "string",
+            "date_jst": "string",
+            "time_jst": "string",
+            "actual_demand_10mw": "float64",
+            "forecast_demand_10mw": "float64",
+            "usage_rate_pct": "float64",
+            "supply_capacity_10mw": "float64",
+        },
+    },
+    "uk-grid-carbon": {
+        "normalizer": normalize_uk_grid_carbon,
+        "pk_cols": ["from_utc", "to_utc"],
+        "dtypes": {
+            "timestamp_hkt": "string",
+            "timestamp_utc": "datetime64[us, UTC]",
+            "from_utc": "string",
+            "to_utc": "string",
+            "intensity_forecast_gco2_kwh": "float64",
+            "intensity_actual_gco2_kwh": "float64",
+            "intensity_index": "string",
+            **{fc: "float64" for fc in UK_FUEL_COLS},
+        },
+    },
+    "global-cloud-incidents": {
+        "normalizer": normalize_cloud_incidents,
+        "pk_cols": ["provider", "incident_id", "updated_utc"],
+        "dtypes": {
+            "timestamp_hkt": "string",
+            "timestamp_utc": "datetime64[us, UTC]",
+            "provider": "string",
+            "incident_id": "string",
+            "title": "string",
+            "status": "string",
+            "severity": "string",
+            "service_or_region": "string",
+            "begin_utc": "string",
+            "end_utc": "string",
+            "updated_utc": "string",
+        },
+    },
+    "noaa-space-weather": {
+        "normalizer": normalize_noaa_space_weather,
+        "pk_cols": ["source", "timestamp_hkt"],
+        "dtypes": {
+            "timestamp_hkt": "string",
+            "timestamp_utc": "datetime64[us, UTC]",
+            "source": "string",
+            "time_tag": "string",
+            "kp": "float64",
+            "a_running": "float64",
+            "proton_speed": "float64",
+            "proton_density": "float64",
+            "proton_temperature": "float64",
+        },
+    },
+    "tw-taipower-generation": {
+        "normalizer": normalize_tw_taipower,
+        "pk_cols": ["timestamp_hkt", "fuel_type", "unit_name"],
+        "dtypes": {
+            "timestamp_hkt": "string",
+            "timestamp_utc": "datetime64[us, UTC]",
+            "fuel_type": "string",
+            "unit_name": "string",
+            "installed_capacity_mw": "float64",
+            "net_generation_mw": "float64",
+            "utilization_pct": "float64",
+            "remark": "string",
+        },
+    },
+}
 
 
 def run_self_test() -> None:
@@ -349,9 +675,10 @@ def run_self_test() -> None:
     )
     assert len(rss_rows) == 1 and rss_rows[0]["provider"] == "AWS"
 
-    bom_payload = '\ufeff{"datetime": "2026-12-07 10:50", "aaData": [["核能", "核三#1", "951.0"]]}'.encode("utf-8")
+    bom_payload = '\ufeff{"datetime": "2026-12-07 10:50", "aaData": [["核能", "核三#1", "951.0", "940.0", "98.8%", ""]]}'.encode("utf-8")
     df_tw = parse_tw_taipower_bytes(bom_payload, datetime(2026, 12, 7, 11, 0, tzinfo=HKT))
-    assert len(df_tw) == 1 and df_tw.loc[0, "snapshot_hkt"] == "2026-12-07 10:50"
+    assert len(df_tw) == 1 and df_tw.loc[0, "timestamp_hkt"] == "2026-12-07T10:50:00+08:00"
+    assert df_tw.loc[0, "installed_capacity_mw"] == 951.0 and df_tw.loc[0, "utilization_pct"] == 98.8
     print("[PASS] Category 5 (Global Grid & Cloud) self-test passed.")
 
 
@@ -373,22 +700,22 @@ def main() -> None:
     run_hkt_str = now_hkt.strftime("%Y-%m-%dT%H:%M:%S+08:00")
 
     session = build_session()
-    jobs = {
-        "sg-nea-wbgt": (fetch_sg_nea_wbgt, ["metric_type", "timestamp", "station_id"]),
-        "jp-tepco-grid": (fetch_jp_tepco, ["grid_area", "date_jst", "time_jst"]),
-        "uk-grid-carbon": (fetch_uk_grid_carbon, ["from_utc", "to_utc"]),
-        "global-cloud-incidents": (fetch_cloud_incidents, ["provider", "incident_id", "updated_utc"]),
-        "noaa-space-weather": (fetch_noaa_space_weather, ["source", "time_tag"]),
-        "tw-taipower-generation": (lambda s: fetch_tw_taipower(s, now_hkt), None),
+    fetchers: Dict[str, Callable[[requests.Session], pd.DataFrame]] = {
+        "sg-nea-wbgt": fetch_sg_nea_wbgt,
+        "jp-tepco-grid": fetch_jp_tepco,
+        "uk-grid-carbon": fetch_uk_grid_carbon,
+        "global-cloud-incidents": fetch_cloud_incidents,
+        "noaa-space-weather": fetch_noaa_space_weather,
+        "tw-taipower-generation": lambda s: fetch_tw_taipower(s, now_hkt),
     }
     target_feeds = [args.feed] if args.feed else ALL_FEEDS
 
     failed: List[str] = []
     for feed in target_feeds:
         repo_id = f"{hf_user}/{feed}"
+        cfg = FEED_CONFIGS[feed]
         try:
-            fn, pk_cols = jobs[feed]
-            df = fn(session)
+            df = fetchers[feed](session)
             if df.empty:
                 append_log({
                     "run_utc": run_utc_str,
@@ -406,7 +733,9 @@ def main() -> None:
                 new_df=df,
                 repo_id=repo_id,
                 month_str=month_str,
-                pk_cols=pk_cols,
+                pk_cols=cfg["pk_cols"],
+                enforce_dtypes=cfg["dtypes"],
+                normalizer=cfg["normalizer"],
             )
             append_log({
                 "run_utc": run_utc_str,

@@ -2,7 +2,7 @@ name: Cat 1 — Hourly HK Weather, Microclimate & Air Env (11 Feeds)
 
 on:
   schedule:
-    - cron: "15 * * * *"
+    - cron: "7 * * * *"
   workflow_dispatch:
     inputs:
       feed:
@@ -28,7 +28,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: monorepo-main-push
+  group: ${{ github.workflow }}
   cancel-in-progress: false
 
 jobs:
@@ -68,9 +68,18 @@ jobs:
             git add quality_log_cat1_hk_weather_env.csv
             if ! git diff --staged --quiet; then
               git commit -m "chore: update quality_log_cat1_hk_weather_env.csv"
-              for i in 1 2 3; do
-                git pull --rebase && git push && break
-                sleep 3
+              pushed=false
+              for i in 1 2 3 4 5; do
+                if git pull --rebase && git push; then
+                  pushed=true
+                  break
+                fi
+                echo "Push attempt $i failed; retrying after jitter..."
+                sleep $((RANDOM % 10 + 3))
               done
+              if [ "$pushed" != "true" ]; then
+                echo "Failed to push quality log after 5 attempts" >&2
+                exit 1
+              fi
             fi
           fi
