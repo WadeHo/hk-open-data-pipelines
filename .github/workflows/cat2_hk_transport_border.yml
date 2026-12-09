@@ -1,8 +1,6 @@
 name: Cat 2 — Hourly HK Transport, Rail & Border (6 Feeds)
 
 on:
-  schedule:
-    - cron: "19 * * * *"
   workflow_dispatch:
     inputs:
       feed:
