@@ -424,3 +424,14 @@ Repository Not Found for url: https://huggingface.co/api/datasets/Wad"
 
 Bad request for commit endpoint:
 Your push was rejected because an LFS pointer pointed "
+2026-12-09T23:07:58Z,hk-microclimate,50,2810,OK,"temp=39,rh=26,psy=26,ashrae_a1=0"
+2026-12-09T23:07:58Z,hk-rainfall,18,720,OK,
+2026-12-09T23:07:58Z,hk-visibility,4,164,OK,
+2026-12-09T23:07:58Z,hk-solar-uv,2,100,OK,
+2026-12-09T23:07:58Z,hk-lightning,1,45,OK,
+2026-12-09T23:07:58Z,hk-tide,7,364,OK,
+2026-12-09T23:07:58Z,hk-pressure,12,588,OK,
+2026-12-09T23:07:58Z,hk-heat-index,100,4900,OK,
+2026-12-09T23:07:58Z,hk-aqhi,432,2448,OK,
+2026-12-09T23:07:58Z,hk-epd-pollutants,432,2430,OK,
+2026-12-09T23:07:58Z,hk-weather-warnings,1,50,OK,
