@@ -1,8 +1,6 @@
 name: Cat 1 — Hourly HK Weather, Microclimate & Air Env (11 Feeds)
 
 on:
-  schedule:
-    - cron: "7 * * * *"
   workflow_dispatch:
     inputs:
       feed:
