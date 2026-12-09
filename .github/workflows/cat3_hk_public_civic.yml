@@ -1,8 +1,6 @@
 name: Cat 3 — Hourly HK Public Healthcare & Civic Utilities (2 Feeds)
 
 on:
-  schedule:
-    - cron: "31 * * * *"
   workflow_dispatch:
     inputs:
       feed:
