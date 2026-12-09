@@ -1,8 +1,6 @@
 name: Cat 5 — Hourly Global Grids, Cloud Outages & Space Weather (6 Feeds)
 
 on:
-  schedule:
-    - cron: "43 * * * *"
   workflow_dispatch:
     inputs:
       feed:
