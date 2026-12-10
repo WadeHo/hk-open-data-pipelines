@@ -77,3 +77,5 @@ run_utc,feed,rows_fetched,total_hf_rows,status,note
 2026-12-09T23:07:56Z,hk-water-suspension,150,507,OK,
 2026-12-10T00:07:59Z,hk-ae-waiting,18,882,OK,
 2026-12-10T00:07:59Z,hk-water-suspension,150,510,OK,
+2026-12-10T01:07:57Z,hk-ae-waiting,18,900,OK,
+2026-12-10T01:07:57Z,hk-water-suspension,150,511,OK,
