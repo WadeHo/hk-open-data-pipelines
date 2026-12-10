@@ -5,11 +5,12 @@
 [![Cat 3](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/cat3_hk_public_civic.yml/badge.svg)](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/cat3_hk_public_civic.yml)
 [![Cat 4](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/cat4_hk_daily_macro.yml/badge.svg)](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/cat4_hk_daily_macro.yml)
 [![Cat 5](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/cat5_global_grid_cloud.yml/badge.svg)](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/cat5_global_grid_cloud.yml)
-[![Watchdog](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/watchdog.yml/badge.svg)](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/watchdog.yml)
+[![Watchdog](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/watchdog.yml/badge.svg)](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/watchdog.yml) (LICENSE)
+
 
 A zero-cost (`HK$0` budget) **31-feed time-series ETL monorepo** anchored on **25 official Hong Kong public data feeds**—paired with **6 APAC/UK power grid, global cloud outage, and space weather benchmark feeds**—archiving everything into schema-normalized, monthly-partitioned **Apache Parquet** datasets on **Hugging Face Datasets**.
 
-> **摘要**：本專案為零成本（`HK$0`）自動化開源時間序列資料管線，以 **25 個香港官方公開資料源**為核心，並搭配 **6 個亞太／英國電網、全球雲端故障與太空天氣基準資料源**（共 31 個資料源），定時轉存為標準化 **Apache Parquet**（託管於 Hugging Face，支援 **DuckDB** 與 Python 免下載直接查詢）。涵蓋香港天文台（HKO）**微氣候**與資料中心自然冷卻（ASHRAE TC 9.9 A1）**熱力學指標**、環保署（EPD）AQHI 與空氣污染物、**醫院管理局（HA）急症室輪候時間**、**港鐵（MTR）／運輸署（TD）／入境處（ImmD**交通與過境輪候、**消費者委員會（消委會）油價與超市格價**，以及跨區電網負荷與雲端故障紀錄。
+> **摘要**：本專案為零成本（`HK$0`）自動化開源時間序列資料管線，以 **25 個香港官方公開資料源**為核心，並搭配 **6 個亞太／英國電網、全球雲端故障與太空天氣基準資料源**（共 31 個資料源），定時轉存為標準化 **Apache Parquet**（託管於 Hugging Face，支援 **DuckDB** 與 Python 免下載直接查詢）。涵蓋香港天文台（HKO）**微氣候**與資料中心自然冷卻（ASHRAE TC 9.9 A1）**熱力學指標**、環保署（EPD）AQHI 與空氣污染物、**醫院管理局（HA）急症室輪候時間**、**港鐵（MTR）／運輸署（TD）／入境處（ImmD）**交通與過境輪候、**消費者委員會（消委會）油價與超市格價**，以及跨區電網負荷與雲端故障紀錄。
 
 ## Architecture & Zero-Cost Hybrid Scheduling
 
@@ -17,22 +18,22 @@ GitHub Actions free-tier `schedule` cron triggers frequently experience 15–90 
 
 ```mermaid
 flowchart LR
-    CF["Cloudflare Worker Cron (hk-open-data-cron)<br/>Hourly :07 & Daily 01:17 UTC"] -->|"GitHub REST API workflow_dispatch"| GHA["GitHub Actions Runners<br/>Cat 1-5 Isolated Workflows"]
+    CF["Cloudflare Worker (cron-worker)<br/>Unified */5 * * * * Staggered Dispatcher"] -->|"GitHub REST API workflow_dispatch"| GHA["GitHub Actions Runners<br/>Cat 1 (:05) / Cat 2 (:20) / Cat 3 (:30)<br/>Cat 4 (01:15 UTC) / Cat 5 (:45)"]
     GHA -->|"Normalize + Pre-Write Schema Quality Gate"| HF["Hugging Face Datasets<br/>data/YYYY-MM.parquet (Snappy)"]
     GHA -->|"5-Retry Rebase + Jitter"| LOG["Per-Category CSV Logs<br/>quality_log_cat*.csv"]
-    WD["Watchdog v2<br/>Every 2h (:53 UTC)"] -->|"Audit Coverage & Schema"| HF
+    WD["Watchdog v2<br/>Every 2h (:55 UTC)"] -->|"Audit Coverage & Schema"| HF
     WD -->|"Audit Run Health"| LOG
 ```
 
 | Layer | Service (Free Tier) | Responsibility |
 | :--- | :--- | :--- |
-| **Scheduler** | **Cloudflare Workers Cron Triggers** | Deterministic triggers (`7 * * * *` hourly for Cat 1, 2, 3, 5; `17 1 * * *` daily for Cat 4) dispatching GitHub workflows via a least-privilege Fine-Grained PAT (`Actions: Read and write`). |
+| **Scheduler** | **Cloudflare Worker (`cron-worker`)** | Single unified `*/5 * * * *` Cron Trigger dispatching staggered GitHub workflows via a least-privilege Fine-Grained PAT (`Actions: Read and write`): **Cat 1** hourly `:05`, **Cat 2** hourly `:20`, **Cat 3** hourly `:30`, **Cat 4** daily `01:15 UTC` (`09:15 HKT`), **Cat 5** hourly `:45`, and **Watchdog v2** every 2 hours at `:55 UTC`. |
 | **Compute / ETL** | **GitHub Actions (`ubuntu-latest`)** | Fetches upstream APIs/XML/CSV/JSON, runs domain calculations and strict schema normalizers, merges with existing monthly Parquet, and logs run health. |
 | **Storage** | **Hugging Face Datasets** | Hosts all monthly-partitioned Snappy Parquet files (`data/YYYY-MM.parquet`) across 31 public dataset repositories, keeping data binaries out of this code repo. |
-| **Observability** | **Watchdog v2 (`watchdog.yml`)** | Runs every 2 hours (`:53 UTC`) to audit 24h snapshot coverage, staleness, schema hygiene, and row regressions, publishing a Markdown report to `$GITHUB_STEP_SUMMARY`. |
+| **Observability** | **Watchdog v2 (`watchdog.yml`)** | Runs every 2 hours (`:55 UTC`) to audit 24h snapshot coverage, staleness, schema hygiene, and row regressions, publishing a Markdown report to `$GITHUB_STEP_SUMMARY`. |
 
 ### Concurrency, Reliability & Operational Notes
-- **Per-Workflow Concurrency Isolation:** Every category workflow uses `concurrency: group: ${{ github.workflow }}` with `cancel-in-progress: false` so simultaneous dispatches across Cat 1–5 never cancel each other.
+- **Staggered Execution & Concurrency Isolation:** Hourly categories are staggered across the hour (`:05`, `:20`, `:30`, `:45`), and every category workflow uses `concurrency: group: ${{ github.workflow }}` with `cancel-in-progress: false` so simultaneous dispatches across Cat 1–5 never cancel each other.
 - **Conflict-Resilient Logging:** Each category writes to its own `quality_log_cat*.csv` and pushes back with a 5-attempt randomized-jitter (`3–12s`) `git pull --rebase && git push` retry loop.
 - **Single-Feed Manual Dispatch:** Every workflow supports `workflow_dispatch` with an optional `feed` dropdown so any individual dataset can be re-run or backfilled on demand.
 - **PAT Rotation & HF History Hygiene:** GitHub Fine-Grained PATs have a maximum 365-day lifetime—rotate the Cloudflare Worker dispatch token before expiry to avoid silent scheduling stops. Because hourly feeds overwrite the active `data/YYYY-MM.parquet` file on Hugging Face Hub, periodic repo history squashing on HF Hub is recommended to keep remote Git LFS/Xet history compact.
@@ -92,7 +93,7 @@ print(df.tail())
 
 ## Dataset Catalog (31 Feeds across 5 Categories)
 
-### Category 1 — Hong Kong Weather, Microclimate & Air Environment (11 Hourly Feeds)
+### Category 1 — Hong Kong Weather, Microclimate & Air Environment (11 Hourly Feeds, `:05`)
 
 | Dataset | Source | Key Metrics & Normalized Schema Highlights |
 | :--- | :--- | :--- |
@@ -108,7 +109,7 @@ print(df.tail())
 | `hk-epd-pollutants` | EPD (環境保護署) | Past-24h `no2_ug_m3`, `o3_ug_m3`, `so2_ug_m3`, `co_ug_m3`, `pm10_ug_m3`, `pm25_ug_m3` (`float64`) |
 | `hk-weather-warnings` | HKO (香港天文台 `warnsum`) | Active typhoon, rainstorm, and extreme weather warning event flags (`warning_code`, `name`, `action_code`) |
 
-### Category 2 — Hong Kong Transport, Rail & Border Traffic (6 Hourly Feeds)
+### Category 2 — Hong Kong Transport, Rail & Border Traffic (6 Hourly Feeds, `:20`)
 
 | Dataset | Source | Key Metrics & Normalized Schema Highlights |
 | :--- | :--- | :--- |
@@ -119,14 +120,14 @@ print(df.tail())
 | `hk-carpark-vacancy` | TD (運輸署) | Private car `vacancy`, `vacancy_ev`, `vacancy_dis` (`float64`) by `park_id` |
 | `hk-border-waiting` | ImmD (入境事務處) | Land boundary `arr_queue` & `dep_queue` (`Int64`) by `passenger_type` & `control_point` |
 
-### Category 3 — Hong Kong Public Healthcare & Civic Utilities (2 Hourly Feeds)
+### Category 3 — Hong Kong Public Healthcare & Civic Utilities (2 Hourly Feeds, `:30`)
 
 | Dataset | Source | Key Metrics & Normalized Schema Highlights |
 | :--- | :--- | :--- |
 | `hk-ae-waiting` | Hospital Authority (醫院管理局 v2) | 18 public hospitals 急症室輪候時間: `manage_t1` / `t2` (`boolean`), `t3_p50_min`, `t3_p95_min`, `t45_p50_hr`, `t45_p95_hr` (`float64`) |
 | `hk-water-suspension` | WSD (水務署) *(Soft-fail)* | Pipe-delimited notices parsed to English `case_id`, `water_type`, `district`, `suspension_type`, `location`, `reason`, `status` |
 
-### Category 4 — Hong Kong Daily Macro, Prices, Aviation & Forecast (6 Daily Feeds)
+### Category 4 — Hong Kong Daily Macro, Prices, Aviation & Forecast (6 Daily Feeds, `01:15 UTC` / `09:15 HKT`)
 
 | Dataset | Source | Key Metrics & Normalized Schema Highlights |
 | :--- | :--- | :--- |
@@ -137,7 +138,7 @@ print(df.tail())
 | `hk-supermarket-prices` | Consumer Council (消費者委員會) | Online Price Watch (網上價格一覽通) 超市格價 `price` (`float64`), `brand_en`, `name_en`, `supermarket`, `offer` |
 | `hk-gld-tenders` | GLD (政府物流服務署 ETB) | English-only open government tenders (`*Chinese` duplicates dropped, indicator flags as `boolean`) |
 
-### Category 5 — Global Power Grids, Cloud Outages & Space Weather Benchmarks (6 Hourly Feeds)
+### Category 5 — Global Power Grids, Cloud Outages & Space Weather Benchmarks (6 Hourly Feeds, `:45`)
 
 | Dataset | Source | Key Metrics & Normalized Schema Highlights |
 | :--- | :--- | :--- |
@@ -158,7 +159,7 @@ Beyond raw API ingestion, `hk-microclimate` derives sea-level (101.325 kPa) ther
 - **ASHRAE TC 9.9 A1 Flag (`ashrae_a1_recommended`):** Flags when ambient air lies within the recommended data center envelope (`18.0–27.0 °C` dry-bulb, `5.5–15.0 °C` dew point, `<= 60%` RH) to quantify free-cooling / economizer hours across districts.
 
 ### Read-Only Watchdog v2 (`watchdog.py`)
-Runs every 2 hours across all 5 category quality logs and Hugging Face monthly Parquet files:
+Runs every 2 hours (`:55 UTC`) across all 5 category quality logs and Hugging Face monthly Parquet files:
 1. **Hard Errors (`RUN_ERROR`):** Flags failed runs and escalates consecutive failures to `CRITICAL`.
 2. **Staleness (`STALE_DATA`):** Alerts if hourly feeds exceed `12h` or daily feeds exceed `36h` without an `OK` run.
 3. **24h Snapshot Coverage (`LOW_COVERAGE_24H`):** Measures distinct snapshot hours over the last 24h (`/ 24`) for all hourly feeds; emits `WARN` below `75%` (`< 18/24`) and blocking `FAIL` below `50%` (`< 12/24`) for core hourly feeds.
@@ -234,7 +235,7 @@ For each HKO weather station observation, the pipeline computes sea-level (101.3
 Many Hong Kong government feeds ship trilingual headers or stringified numbers/dates. Before any Parquet write, `hf_sync.py` normalizes headers to clean English `snake_case`, casts measurements to `float64 / Int64`, flags to `boolean`, and timestamps to `timestamp[us, tz=UTC]`, enforced by a Pre-Write Schema Quality Gate and Watchdog v2 schema hygiene checks.
 
 **Q4: How does this pipeline run reliably at `HK$0` without GitHub Actions cron drops? (為何能在零成本下避免 GitHub Actions 排程漏跑？)**
-Scheduling is offloaded to a free-tier **Cloudflare Worker Cron Trigger** that invokes each workflow via GitHub's `workflow_dispatch` API, while GitHub Actions handles ETL compute and Hugging Face Datasets stores all monthly Parquet files. Watchdog v2 audits 24-hour snapshot coverage every 2 hours.
+Scheduling is offloaded to a free-tier **Cloudflare Worker (`cron-worker`)** running a unified `*/5 * * * *` trigger that dispatches staggered `workflow_dispatch` runs (`:05`, `:20`, `:30`, `:45`, daily `01:15 UTC`), while GitHub Actions handles ETL compute and Hugging Face Datasets stores all monthly Parquet files. Watchdog v2 audits 24-hour snapshot coverage every 2 hours (`:55 UTC`).
 
 **Q5: What are the licensing terms for the code and datasets? (程式碼與公開資料的授權條款為何？)**
 Repository source code is released under the **MIT License**. Underlying datasets remain the intellectual property of their respective official providers and are archived as-is for research and analytics under their respective open-data licences or published terms.
