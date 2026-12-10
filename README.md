@@ -5,7 +5,7 @@
 [![Cat 3](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/cat3_hk_public_civic.yml/badge.svg)](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/cat3_hk_public_civic.yml)
 [![Cat 4](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/cat4_hk_daily_macro.yml/badge.svg)](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/cat4_hk_daily_macro.yml)
 [![Cat 5](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/cat5_global_grid_cloud.yml/badge.svg)](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/cat5_global_grid_cloud.yml)
-[![Watchdog](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/watchdog.yml/badge.svg)](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/watchdog.yml) (LICENSE)
+[![Watchdog](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/watchdog.yml/badge.svg)](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/watchdog.yml)
 
 
 A zero-cost (`HK$0` budget) **31-feed time-series ETL monorepo** anchored on **25 official Hong Kong public data feeds**—paired with **6 APAC/UK power grid, global cloud outage, and space weather benchmark feeds**—archiving everything into schema-normalized, monthly-partitioned **Apache Parquet** datasets on **Hugging Face Datasets**.
