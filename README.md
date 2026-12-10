@@ -11,7 +11,7 @@
 
 A zero-cost (**`HK$0` budget**) **31-feed time-series ETL monorepo** archiving official Hong Kong public data, APAC/UK power grids, global cloud outage feeds, and space weather into schema-normalized, monthly-partitioned **Apache Parquet** datasets on **Hugging Face Datasets**.
 
-> **摘要**：本專案為零成本（`HK$0`）自動化開源時間序列資料管線，定時彙整 31 個官方公開資料源並轉存為標準化 **Apache Parquet**（託管於 Hugging Face，支援 **DuckDB** 與 Python 免下載直接查詢）。涵蓋香港天文台（HKO）**微氣候**與資料中心自然冷卻（ASHRAE TC 9.9 A1）**熱力學指標**、**環保署（EPD）AQHI** 與空氣污染物、**醫院管理局（HA）急症室輪候時間**、**港鐵（MTR）／運輸署（TD）／入境處（ImmD**交通與過境輪候、**消費者委員會（消委會）油價與超市格價**，以及亞太／英國電網負荷與全球雲端故障紀錄。
+> **摘要**：本專案為零成本（`HK$0`）自動化開源時間序列資料管線，定時彙整 31 個官方公開資料源並轉存為標準化 **Apache Parquet**（託管於 Hugging Face，支援 **DuckDB** 與 Python 免下載直接查詢）。涵蓋香港天文台（HKO）**微氣候**與資料中心自然冷卻（ASHRAE TC 9.9 A1）**熱力學指標**、**環保署（EPD）AQHI** 與空氣污染物、**醫院管理局（HA）急症室輪候時間**、**港鐵（MTR）／運輸署（TD）／入境處（ImmD)** 交通與過境輪候、**消費者委員會（消委會）油價與超市格價**，以及亞太／英國電網負荷與全球雲端故障紀錄。
 
 ---
 
