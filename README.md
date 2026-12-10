@@ -6,8 +6,12 @@
 [![Cat 4](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/cat4_hk_daily_macro.yml/badge.svg)](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/cat4_hk_daily_macro.yml)
 [![Cat 5](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/cat5_global_grid_cloud.yml/badge.svg)](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/cat5_global_grid_cloud.yml)
 [![Watchdog](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/watchdog.yml/badge.svg)](https://github.com/WadeHo/hk-open-data-pipelines/actions/workflows/watchdog.yml)
+[![Hugging Face Datasets](https://img.shields.io/badge/Hugging%20Face-31%20Datasets-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/WadeHo)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 A zero-cost (**`HK$0` budget**) **31-feed time-series ETL monorepo** archiving official Hong Kong public data, APAC/UK power grids, global cloud outage feeds, and space weather into schema-normalized, monthly-partitioned **Apache Parquet** datasets on **Hugging Face Datasets**.
+
+> **摘要**：本專案為零成本（`HK$0`）自動化開源時間序列資料管線，定時彙整 31 個官方公開資料源並轉存為標準化 **Apache Parquet**（託管於 Hugging Face，支援 **DuckDB** 與 Python 免下載直接查詢）。涵蓋**香港天文台（HKO）**微氣候與**資料中心自然冷卻（ASHRAE TC 9.9 A1）**熱力學指標、**環保署（EPD）AQHI** 與空氣污染物、**醫院管理局（HA）急症室輪候時間**、**港鐵（MTR）／運輸署（TD）／入境處（ImmD）**交通與過境輪候、**消費者委員會（消委會）油價與超市格價**，以及亞太／英國電網負荷與全球雲端故障紀錄。
 
 ---
 
@@ -55,10 +59,25 @@ All 31 feeds share [`hf_sync.py`](hf_sync.py) and enforce a strict schema contra
 
 ---
 
-## Quick Start: Reading Datasets in Python
+## Quick Start: Query Directly with DuckDB or Python
 
-All 31 datasets are public on [Hugging Face (`WadeHo`)](https://huggingface.co/WadeHo) and require no authentication to read:
+All 31 datasets are public on [Hugging Face (`WadeHo`)](https://huggingface.co/WadeHo) and require **no authentication** to query.
 
+### DuckDB (Zero-Download SQL Query)
+```sql
+-- Query Hong Kong microclimate & ASHRAE A1 data center free-cooling hours directly over HTTPS
+SELECT
+  station_name,
+  ROUND(AVG(air_temp_c), 2) AS avg_temp_c,
+  ROUND(AVG(wet_bulb_c), 2) AS avg_wet_bulb_c,
+  ROUND(100.0 * AVG(CAST(ashrae_a1_recommended AS DOUBLE)), 1) AS ashrae_a1_pct
+FROM read_parquet('https://huggingface.co/datasets/WadeHo/hk-microclimate/resolve/main/data/2026-12.parquet')
+GROUP BY station_name
+ORDER BY ashrae_a1_pct DESC
+LIMIT 10;
+```
+
+### Python (`pandas` + `huggingface_hub`)
 ```python
 import pandas as pd
 from huggingface_hub import hf_hub_download
@@ -81,53 +100,53 @@ print(df.tail())
 ### Category 1 — Hong Kong Weather, Microclimate & Air Environment (11 Hourly Feeds)
 | Dataset | Source | Key Metrics & Normalized Schema Highlights |
 | :--- | :--- | :--- |
-| [`hk-microclimate`](https://huggingface.co/datasets/WadeHo/hk-microclimate) | HKO | Regional temp, RH, wind (`float64`) + derived **dew point (Magnus-Tetens), wet-bulb (Stull), humidity ratio, enthalpy (`kJ/kg`), and ASHRAE TC 9.9 A1 flag (`boolean`)** |
-| [`hk-rainfall`](https://huggingface.co/datasets/WadeHo/hk-rainfall) | HKO (`rhrread`) | District past-hour rainfall (`max_mm`, `min_mm` as `float64`, `main` as `boolean`) |
-| [`hk-visibility`](https://huggingface.co/datasets/WadeHo/hk-visibility) | HKO (`LTMV`) | 10-min mean visibility parsed to `visibility_km` (`float64`) + `visibility_raw`, `station_name` |
-| [`hk-solar-uv`](https://huggingface.co/datasets/WadeHo/hk-solar-uv) | HKO | 1-min `global_solar_radiation_wm2`, `direct_solar_radiation_wm2`, `diffuse_radiation_wm2` (`float64`) |
-| [`hk-lightning`](https://huggingface.co/datasets/WadeHo/hk-lightning) | HKO | English-only hourly `lightning_count` (`Int64`), `lightning_type`, `region`, `window_end_hkt`/`utc` |
-| [`hk-tide`](https://huggingface.co/datasets/WadeHo/hk-tide) | HKO | Coastal tidal `height_m` (`float64`) by `tide_station` with unified `timestamp_utc`/`hkt` |
-| [`hk-pressure`](https://huggingface.co/datasets/WadeHo/hk-pressure) | HKO | Regional `mean_sea_level_pressure_hpa` (`float64`) by `station_name` |
-| [`hk-heat-index`](https://huggingface.co/datasets/WadeHo/hk-heat-index) | HKO | 10-min `hk_heat_index` (`float64`) by `station_name` |
-| [`hk-aqhi`](https://huggingface.co/datasets/WadeHo/hk-aqhi) | EPD | Past-24h self-healing AQHI (`aqhi_num` as `float64`, general & roadside stations) |
-| [`hk-epd-pollutants`](https://huggingface.co/datasets/WadeHo/hk-epd-pollutants) | EPD | Past-24h `no2_ug_m3`, `o3_ug_m3`, `so2_ug_m3`, `co_ug_m3`, `pm10_ug_m3`, `pm25_ug_m3` (`float64`) |
-| [`hk-weather-warnings`](https://huggingface.co/datasets/WadeHo/hk-weather-warnings) | HKO (`warnsum`) | Active typhoon, rainstorm, and extreme weather warning event flags (`warning_code`, `name`, `action_code`) |
+| [`hk-microclimate`](https://huggingface.co/datasets/WadeHo/hk-microclimate) | HKO（香港天文台） | Regional temp, RH, wind (`float64`) + derived **dew point (Magnus-Tetens), wet-bulb (Stull), humidity ratio, enthalpy (`kJ/kg`), and ASHRAE TC 9.9 A1 flag (`boolean`)** |
+| [`hk-rainfall`](https://huggingface.co/datasets/WadeHo/hk-rainfall) | HKO（香港天文台 `rhrread`） | District past-hour rainfall (`max_mm`, `min_mm` as `float64`, `main` as `boolean`) |
+| [`hk-visibility`](https://huggingface.co/datasets/WadeHo/hk-visibility) | HKO（香港天文台 `LTMV`） | 10-min mean visibility parsed to `visibility_km` (`float64`) + `visibility_raw`, `station_name` |
+| [`hk-solar-uv`](https://huggingface.co/datasets/WadeHo/hk-solar-uv) | HKO（香港天文台） | 1-min `global_solar_radiation_wm2`, `direct_solar_radiation_wm2`, `diffuse_radiation_wm2` (`float64`) |
+| [`hk-lightning`](https://huggingface.co/datasets/WadeHo/hk-lightning) | HKO（香港天文台） | English-only hourly `lightning_count` (`Int64`), `lightning_type`, `region`, `window_end_hkt`/`utc` |
+| [`hk-tide`](https://huggingface.co/datasets/WadeHo/hk-tide) | HKO（香港天文台） | Coastal tidal `height_m` (`float64`) by `tide_station` with unified `timestamp_utc`/`hkt` |
+| [`hk-pressure`](https://huggingface.co/datasets/WadeHo/hk-pressure) | HKO（香港天文台） | Regional `mean_sea_level_pressure_hpa` (`float64`) by `station_name` |
+| [`hk-heat-index`](https://huggingface.co/datasets/WadeHo/hk-heat-index) | HKO（香港天文台） | 10-min `hk_heat_index` (`float64`) by `station_name` |
+| [`hk-aqhi`](https://huggingface.co/datasets/WadeHo/hk-aqhi) | EPD（環境保護署） | Past-24h self-healing AQHI（空氣質素健康指數）`aqhi_num` (`float64`, general & roadside stations) |
+| [`hk-epd-pollutants`](https://huggingface.co/datasets/WadeHo/hk-epd-pollutants) | EPD（環境保護署） | Past-24h `no2_ug_m3`, `o3_ug_m3`, `so2_ug_m3`, `co_ug_m3`, `pm10_ug_m3`, `pm25_ug_m3` (`float64`) |
+| [`hk-weather-warnings`](https://huggingface.co/datasets/WadeHo/hk-weather-warnings) | HKO（香港天文台 `warnsum`） | Active typhoon, rainstorm, and extreme weather warning event flags (`warning_code`, `name`, `action_code`) |
 
 ### Category 2 — Hong Kong Transport, Rail & Border Traffic (6 Hourly Feeds)
 | Dataset | Source | Key Metrics & Normalized Schema Highlights |
 | :--- | :--- | :--- |
-| [`hk-mtr-status`](https://huggingface.co/datasets/WadeHo/hk-mtr-status) | MTR (Next Train API) | 10-line service status, `is_delay` (`boolean`), `up_next_min` & `down_next_min` (`float64`) |
-| [`hk-journey-time`](https://huggingface.co/datasets/WadeHo/hk-journey-time) | TD (v2) | Cross-harbour tunnel & trunk road `journey_minutes` (`float64`) and `colour_id` (`Int64`) |
-| [`hk-traffic-speed`](https://huggingface.co/datasets/WadeHo/hk-traffic-speed) | TD (v2) | Strategic road segment `speed` (`float64`), `valid` (`boolean`), `segment_id`, and `timestamp_utc`/`hkt` |
-| [`hk-traffic-news`](https://huggingface.co/datasets/WadeHo/hk-traffic-news) | TD (v2) | English-only special traffic incidents (`*_CN` duplicates dropped, `latitude`/`longitude` as `float64`) |
-| [`hk-carpark-vacancy`](https://huggingface.co/datasets/WadeHo/hk-carpark-vacancy) | TD | Private car `vacancy`, `vacancy_ev`, `vacancy_dis` (`float64`) by `park_id` |
-| [`hk-border-waiting`](https://huggingface.co/datasets/WadeHo/hk-border-waiting) | ImmD | Land boundary `arr_queue` & `dep_queue` (`Int64`) by `passenger_type` & `control_point` |
+| [`hk-mtr-status`](https://huggingface.co/datasets/WadeHo/hk-mtr-status) | MTR（港鐵 Next Train API） | 10-line service status, `is_delay` (`boolean`), `up_next_min` & `down_next_min` (`float64`) |
+| [`hk-journey-time`](https://huggingface.co/datasets/WadeHo/hk-journey-time) | TD（運輸署 v2） | Cross-harbour tunnel & trunk road `journey_minutes` (`float64`) and `colour_id` (`Int64`) |
+| [`hk-traffic-speed`](https://huggingface.co/datasets/WadeHo/hk-traffic-speed) | TD（運輸署 v2） | Strategic road segment `speed` (`float64`), `valid` (`boolean`), `segment_id`, and `timestamp_utc`/`hkt` |
+| [`hk-traffic-news`](https://huggingface.co/datasets/WadeHo/hk-traffic-news) | TD（運輸署 v2） | English-only special traffic incidents (`*_CN` duplicates dropped, `latitude`/`longitude` as `float64`) |
+| [`hk-carpark-vacancy`](https://huggingface.co/datasets/WadeHo/hk-carpark-vacancy) | TD（運輸署） | Private car `vacancy`, `vacancy_ev`, `vacancy_dis` (`float64`) by `park_id` |
+| [`hk-border-waiting`](https://huggingface.co/datasets/WadeHo/hk-border-waiting) | ImmD（入境事務處） | Land boundary `arr_queue` & `dep_queue` (`Int64`) by `passenger_type` & `control_point` |
 
 ### Category 3 — Hong Kong Public Healthcare & Civic Utilities (2 Hourly Feeds)
 | Dataset | Source | Key Metrics & Normalized Schema Highlights |
 | :--- | :--- | :--- |
-| [`hk-ae-waiting`](https://huggingface.co/datasets/WadeHo/hk-ae-waiting) | Hospital Authority (v2) | 18 public hospitals: `manage_t1`/`t2` (`boolean`), `t3_p50_min`, `t3_p95_min`, `t45_p50_hr`, `t45_p95_hr` (`float64`) |
-| [`hk-water-suspension`](https://huggingface.co/datasets/WadeHo/hk-water-suspension) | WSD *(Soft-fail)* | Pipe-delimited notices parsed to English `case_id`, `water_type`, `district`, `suspension_type`, `location`, `reason`, `status` |
+| [`hk-ae-waiting`](https://huggingface.co/datasets/WadeHo/hk-ae-waiting) | Hospital Authority（醫院管理局 v2） | 18 public hospitals 急症室輪候時間: `manage_t1`/`t2` (`boolean`), `t3_p50_min`, `t3_p95_min`, `t45_p50_hr`, `t45_p95_hr` (`float64`) |
+| [`hk-water-suspension`](https://huggingface.co/datasets/WadeHo/hk-water-suspension) | WSD（水務署）*(Soft-fail)* | Pipe-delimited notices parsed to English `case_id`, `water_type`, `district`, `suspension_type`, `location`, `reason`, `status` |
 
 ### Category 4 — Hong Kong Daily Macro, Prices, Aviation & Forecast (6 Daily Feeds)
 | Dataset | Source | Key Metrics & Normalized Schema Highlights |
 | :--- | :--- | :--- |
-| [`hk-weather-forecast`](https://huggingface.co/datasets/WadeHo/hk-weather-forecast) | HKO (`fnd`) | Daily snapshots of 9-day `max_temp_c`, `min_temp_c`, `max_rh_pct`, `min_rh_pct` (`float64`), `forecast_date` (`YYYY-MM-DD`) |
-| [`hk-passenger-traffic`](https://huggingface.co/datasets/WadeHo/hk-passenger-traffic) | ImmD | Daily `hk_residents`, `mainland_visitors`, `other_visitors`, `total` (`Int64`) by `control_point` & `direction` |
-| [`hk-oil-prices`](https://huggingface.co/datasets/WadeHo/hk-oil-prices) | Consumer Council | Retail `pump_price_hkd_l` (`float64`) by `fuel_type` & `oil_company` |
-| [`hk-airport-flights`](https://huggingface.co/datasets/WadeHo/hk-airport-flights) | AAHK | Previous-day HKIA (HKG) passenger departure/arrival records with derived `timestamp_utc`/`hkt` |
-| [`hk-supermarket-prices`](https://huggingface.co/datasets/WadeHo/hk-supermarket-prices) | Consumer Council | Online Price Watch retail `price` (`float64`), `brand_en`, `name_en`, `supermarket`, `offer` |
-| [`hk-gld-tenders`](https://huggingface.co/datasets/WadeHo/hk-gld-tenders) | GLD (ETB) | English-only open government tenders (`*Chinese` duplicates dropped, indicator flags as `boolean`) |
+| [`hk-weather-forecast`](https://huggingface.co/datasets/WadeHo/hk-weather-forecast) | HKO（香港天文台 `fnd`） | Daily snapshots of 9-day `max_temp_c`, `min_temp_c`, `max_rh_pct`, `min_rh_pct` (`float64`), `forecast_date` (`YYYY-MM-DD`) |
+| [`hk-passenger-traffic`](https://huggingface.co/datasets/WadeHo/hk-passenger-traffic) | ImmD（入境事務處） | Daily `hk_residents`, `mainland_visitors`, `other_visitors`, `total` (`Int64`) by `control_point` & `direction` |
+| [`hk-oil-prices`](https://huggingface.co/datasets/WadeHo/hk-oil-prices) | Consumer Council（消費者委員會） | Retail 燃油牌價 `pump_price_hkd_l` (`float64`) by `fuel_type` & `oil_company` |
+| [`hk-airport-flights`](https://huggingface.co/datasets/WadeHo/hk-airport-flights) | AAHK（香港機場管理局） | Previous-day HKIA (HKG) passenger departure/arrival records with derived `timestamp_utc`/`hkt` |
+| [`hk-supermarket-prices`](https://huggingface.co/datasets/WadeHo/hk-supermarket-prices) | Consumer Council（消費者委員會） | Online Price Watch（網上價格一覽通）超市格價 `price` (`float64`), `brand_en`, `name_en`, `supermarket`, `offer` |
+| [`hk-gld-tenders`](https://huggingface.co/datasets/WadeHo/hk-gld-tenders) | GLD（政府物流服務署 ETB） | English-only open government tenders (`*Chinese` duplicates dropped, indicator flags as `boolean`) |
 
 ### Category 5 — Global Power Grids, Cloud Outages & Space Weather (6 Hourly Feeds)
 | Dataset | Source | Key Metrics & Normalized Schema Highlights |
 | :--- | :--- | :--- |
-| [`sg-nea-wbgt`](https://huggingface.co/datasets/WadeHo/sg-nea-wbgt) | NEA Singapore | 15-min WBGT & air temperature `value` (`float64`) with `timestamp_utc`/`hkt` |
-| [`jp-tepco-grid`](https://huggingface.co/datasets/WadeHo/jp-tepco-grid) | TEPCO Japan | `actual_demand_10mw`, `forecast_demand_10mw`, `usage_rate_pct`, `supply_capacity_10mw` (`float64`) + JST-to-UTC/HKT timestamps |
-| [`uk-grid-carbon`](https://huggingface.co/datasets/WadeHo/uk-grid-carbon) | NESO (UK) | Great Britain `intensity_forecast_gco2_kwh`, `intensity_actual_gco2_kwh`, and 9 fuel mix `*_pct` columns (`float64`) |
+| [`sg-nea-wbgt`](https://huggingface.co/datasets/WadeHo/sg-nea-wbgt) | NEA Singapore（新加坡國家環境局） | 15-min WBGT & air temperature `value` (`float64`) with `timestamp_utc`/`hkt` |
+| [`jp-tepco-grid`](https://huggingface.co/datasets/WadeHo/jp-tepco-grid) | TEPCO Japan（東京電力） | `actual_demand_10mw`, `forecast_demand_10mw`, `usage_rate_pct`, `supply_capacity_10mw` (`float64`) + JST-to-UTC/HKT timestamps |
+| [`uk-grid-carbon`](https://huggingface.co/datasets/WadeHo/uk-grid-carbon) | NESO UK（英國國家能源系統運營商） | Great Britain `intensity_forecast_gco2_kwh`, `intensity_actual_gco2_kwh`, and 9 fuel mix `*_pct` columns (`float64`) |
 | [`global-cloud-incidents`](https://huggingface.co/datasets/WadeHo/global-cloud-incidents) | GCP, Cloudflare, GitHub, Azure, AWS | Unified multi-cloud & edge outage incident log with normalized ISO-8601 UTC timestamps |
-| [`noaa-space-weather`](https://huggingface.co/datasets/WadeHo/noaa-space-weather) | NOAA SWPC | Planetary `kp`, `a_running`, `proton_speed`, `proton_density`, `proton_temperature` (`float64`) |
-| [`tw-taipower-generation`](https://huggingface.co/datasets/WadeHo/tw-taipower-generation) | Taipower *(Soft-fail)* | English `fuel_type`, `unit_name`, `installed_capacity_mw`, `net_generation_mw`, `utilization_pct` (`float64`), `remark` |
+| [`noaa-space-weather`](https://huggingface.co/datasets/WadeHo/noaa-space-weather) | NOAA SWPC（美國太空天氣預報中心） | Planetary `kp`, `a_running`, `proton_speed`, `proton_density`, `proton_temperature` (`float64`) |
+| [`tw-taipower-generation`](https://huggingface.co/datasets/WadeHo/tw-taipower-generation) | Taipower（台灣電力公司）*(Soft-fail)* | English `fuel_type`, `unit_name`, `installed_capacity_mw`, `net_generation_mw`, `utilization_pct` (`float64`), `remark` |
 
 ---
 
@@ -204,13 +223,39 @@ HF_TOKEN=hf_xxx HF_USERNAME=WadeHo python run_cat1_hk_weather_env.py --feed hk-m
 
 ---
 
+## Frequently Asked Questions (FAQ / 常見問題)
+
+### Q1: How can I query Hong Kong HKO, traffic speed, or A&E waiting time Parquet files directly with DuckDB?（如何用 DuckDB 免下載直接查詢香港天文台、車速或急症室 Parquet 資料？）
+Every dataset is publicly hosted on Hugging Face under `data/YYYY-MM.parquet` and can be queried directly via HTTP without cloning the repo or setting an API token:
+```sql
+SELECT timestamp_hkt, segment_id, speed, valid
+FROM read_parquet('https://huggingface.co/datasets/WadeHo/hk-traffic-speed/resolve/main/data/2026-12.parquet')
+WHERE valid = TRUE
+ORDER BY timestamp_utc DESC
+LIMIT 10;
+```
+
+### Q2: How does `hk-microclimate` evaluate data center free-cooling (`ashrae_a1_recommended`)?（`hk-microclimate` 如何計算資料中心自然冷卻 ASHRAE A1 指標？）
+For each HKO weather station observation, the pipeline computes sea-level (101.325 kPa) dew point (Magnus-Tetens), wet-bulb temperature (Stull 2011), humidity ratio (`g/kg`), and specific enthalpy (`kJ/kg`), then flags `ashrae_a1_recommended = True` when ambient conditions satisfy ASHRAE TC 9.9 Class A1 (`18.0–27.0 °C` dry-bulb, `5.5–15.0 °C` dew point, and `<= 60%` RH).
+
+### Q3: Why are there no Chinese duplicate columns or string-typed numbers in the Parquet files?（為什麼 Parquet 沒有重複中文欄位或字串型別數字？）
+Many Hong Kong government feeds ship trilingual headers or stringified numbers/dates. Before any Parquet write, `hf_sync.py` normalizes headers to clean English `snake_case`, casts measurements to `float64`/`Int64`, flags to `boolean`, and timestamps to `timestamp[us, tz=UTC]`, enforced by a Pre-Write Schema Quality Gate and Watchdog v2 schema hygiene checks.
+
+### Q4: How does this pipeline run reliably at `HK$0` without GitHub Actions cron drops?（為何能在零成本下避免 GitHub Actions 排程漏跑？）
+Scheduling is offloaded to a free-tier **Cloudflare Worker Cron Trigger** that invokes each workflow via GitHub's `workflow_dispatch` API, while GitHub Actions handles ETL compute and Hugging Face Datasets stores all monthly Parquet files. Watchdog v2 audits 24-hour snapshot coverage every 2 hours.
+
+### Q5: What are the licensing terms for the code and datasets?（程式碼與公開資料的授權條款為何？）
+Repository source code is released under the **MIT License**. Underlying datasets remain the intellectual property of their respective official providers (HKSAR Government / DATA.GOV.HK, NEA Singapore, NESO UK, NOAA SWPC, TEPCO, Taipower, and cloud status providers) and are archived as-is for research and analytics.
+
+---
+
 ## Notes & Attribution
 
 - **Data Sources**:
   - *Official Government & Grid Open-Data Portals*: Hong Kong public datasets via [DATA.GOV.HK](https://data.gov.hk/en/terms-and-conditions) (HKO, EPD, TD, HA, ImmD, Consumer Council, GLD, AAHK, MTR), National Environment Agency (NEA Singapore), National Energy System Operator (NESO, formerly National Grid ESO), and NOAA Space Weather Prediction Center (SWPC).
   - *Public Utility & Operational Status Feeds*: Tokyo Electric Power Company (TEPCO) electricity demand disclosures, Taipower Open Data, and official public cloud status feeds.
 - **Licensing & Attribution**:
-  - Repository code is licensed separately from the ingested datasets. All intellectual property rights in the underlying data remain with the respective governments, agencies, and data providers, and datasets are archived "as-is" without implying any official endorsement.
+  - Repository code is licensed under the [MIT License](LICENSE), separately from the ingested datasets. All intellectual property rights in the underlying data remain with the respective governments, agencies, and data providers, and datasets are archived "as-is" without implying any official endorsement.
   - **Hong Kong (DATA.GOV.HK)**: Reused in accordance with the [DATA.GOV.HK Terms and Conditions of Use](https://data.gov.hk/en/terms-and-conditions); intellectual property rights remain with the Government of the HKSAR and the respective providing organizations.
   - **Singapore (NEA)**: Contains information from NEA made available under the [Singapore Open Data Licence v1.0](https://www.nea.gov.sg/open-data-licence).
   - **United Kingdom (NESO / formerly National Grid ESO)**: Supported by NESO Open Data under the [NESO Open Data Licence v1.0](https://www.neso.energy/data-portal/neso-open-licence).
