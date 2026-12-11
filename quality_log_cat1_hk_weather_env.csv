@@ -735,3 +735,14 @@ Bad request for commit endpoint:
 Your push was rejected because an LFS pointer pointed "
 2026-12-11T02:05:43Z,hk-epd-pollutants,432,2916,OK,
 2026-12-11T02:05:43Z,hk-weather-warnings,1,77,OK,
+2026-12-11T03:05:44Z,hk-microclimate,50,4368,OK,"temp=39,rh=26,psy=26,ashrae_a1=0"
+2026-12-11T03:05:44Z,hk-rainfall,18,1224,OK,
+2026-12-11T03:05:44Z,hk-visibility,4,276,OK,
+2026-12-11T03:05:44Z,hk-solar-uv,2,156,OK,
+2026-12-11T03:05:44Z,hk-lightning,1,70,OK,
+2026-12-11T03:05:44Z,hk-tide,7,560,OK,
+2026-12-11T03:05:44Z,hk-pressure,12,924,OK,
+2026-12-11T03:05:44Z,hk-heat-index,100,7700,OK,
+2026-12-11T03:05:44Z,hk-aqhi,432,2952,OK,
+2026-12-11T03:05:44Z,hk-epd-pollutants,432,2934,OK,
+2026-12-11T03:05:44Z,hk-weather-warnings,1,78,OK,
