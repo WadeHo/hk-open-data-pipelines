@@ -721,3 +721,17 @@ Your push was rejected because an LFS pointer pointed "
 2026-12-11T01:05:42Z,hk-aqhi,432,2916,OK,
 2026-12-11T01:05:42Z,hk-epd-pollutants,432,2898,OK,
 2026-12-11T01:05:42Z,hk-weather-warnings,1,76,OK,
+2026-12-11T02:05:43Z,hk-microclimate,50,4318,OK,"temp=39,rh=26,psy=26,ashrae_a1=0"
+2026-12-11T02:05:43Z,hk-rainfall,18,1206,OK,
+2026-12-11T02:05:43Z,hk-visibility,4,272,OK,
+2026-12-11T02:05:43Z,hk-solar-uv,2,154,OK,
+2026-12-11T02:05:43Z,hk-lightning,1,69,OK,
+2026-12-11T02:05:43Z,hk-tide,7,553,OK,
+2026-12-11T02:05:43Z,hk-pressure,12,912,OK,
+2026-12-11T02:05:43Z,hk-heat-index,100,7600,OK,
+2026-12-11T02:05:43Z,hk-aqhi,0,0,ERROR,"(Request ID: Root=1-6b1b5a94-0330dbc7313b7dc86e44b441;c1f49327-ad36-4cf3-8652-5441e105bd00)
+
+Bad request for commit endpoint:
+Your push was rejected because an LFS pointer pointed "
+2026-12-11T02:05:43Z,hk-epd-pollutants,432,2916,OK,
+2026-12-11T02:05:43Z,hk-weather-warnings,1,77,OK,
