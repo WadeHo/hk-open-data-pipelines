@@ -1021,3 +1021,14 @@ Your push was rejected because an LFS pointer pointed "
 2026-12-12T04:05:53Z,hk-aqhi,432,3402,OK,
 2026-12-12T04:05:53Z,hk-epd-pollutants,0,0,ERROR,"HTTPSConnectionPool(host='www.aqhi.gov.hk', port=443): Read timed out."
 2026-12-12T04:05:53Z,hk-weather-warnings,1,103,OK,
+2026-12-12T05:05:43Z,hk-microclimate,50,5668,OK,"temp=39,rh=26,psy=26,ashrae_a1=0"
+2026-12-12T05:05:43Z,hk-rainfall,18,1692,OK,
+2026-12-12T05:05:43Z,hk-visibility,4,380,OK,
+2026-12-12T05:05:43Z,hk-solar-uv,2,208,OK,
+2026-12-12T05:05:43Z,hk-lightning,1,93,OK,
+2026-12-12T05:05:43Z,hk-tide,7,742,OK,
+2026-12-12T05:05:43Z,hk-pressure,12,1236,OK,
+2026-12-12T05:05:43Z,hk-heat-index,100,10300,OK,
+2026-12-12T05:05:43Z,hk-aqhi,432,3420,OK,
+2026-12-12T05:05:43Z,hk-epd-pollutants,432,3402,OK,
+2026-12-12T05:05:43Z,hk-weather-warnings,1,104,OK,
