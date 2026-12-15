@@ -337,3 +337,5 @@ run_utc,feed,rows_fetched,total_hf_rows,status,note
 2026-12-15T09:30:42Z,hk-water-suspension,117,974,OK,
 2026-12-15T10:30:47Z,hk-ae-waiting,18,3186,OK,
 2026-12-15T10:30:47Z,hk-water-suspension,117,982,OK,
+2026-12-15T11:30:51Z,hk-ae-waiting,18,3204,OK,
+2026-12-15T11:30:51Z,hk-water-suspension,0,0,SOFT_ERROR,"HTTPSConnectionPool(host='www.esd.wsd.gov.hk', port=443): Max retries exceeded with url: /wsms_open_data/WSMS_OPEN_DATA(all).csv (Caused by ConnectTimeoutError(<HTTPSConnection(hos"
