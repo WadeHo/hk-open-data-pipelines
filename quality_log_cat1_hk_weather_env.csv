@@ -2352,3 +2352,17 @@ Your push was rejected because an LFS pointer pointed "
 2026-12-17T05:05:38Z,hk-aqhi,432,5580,OK,
 2026-12-17T05:05:38Z,hk-epd-pollutants,432,5562,OK,
 2026-12-17T05:05:38Z,hk-weather-warnings,1,226,OK,
+2026-12-17T06:05:41Z,hk-microclimate,50,11718,OK,"temp=39,rh=26,psy=26,ashrae_a1=0"
+2026-12-17T06:05:41Z,hk-rainfall,18,3870,OK,
+2026-12-17T06:05:41Z,hk-visibility,0,0,ERROR,"(Request ID: Root=1-6b237bc1-631694ed5351c84a4b6a8df0;c558a6ed-98b4-44d2-a468-c21d34eb51ef)
+
+Bad request for commit endpoint:
+Your push was rejected because an LFS pointer pointed "
+2026-12-17T06:05:41Z,hk-solar-uv,2,450,OK,
+2026-12-17T06:05:41Z,hk-lightning,1,197,OK,
+2026-12-17T06:05:41Z,hk-tide,7,1589,OK,
+2026-12-17T06:05:41Z,hk-pressure,12,2688,OK,
+2026-12-17T06:05:41Z,hk-heat-index,100,22400,OK,
+2026-12-17T06:05:41Z,hk-aqhi,432,5598,OK,
+2026-12-17T06:05:41Z,hk-epd-pollutants,432,5580,OK,
+2026-12-17T06:05:41Z,hk-weather-warnings,1,227,OK,
