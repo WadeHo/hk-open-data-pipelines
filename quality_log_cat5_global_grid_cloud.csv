@@ -1423,3 +1423,9 @@ Repository Not Found for url: https://huggingface.co/api/datasets/Wad"
 2026-12-18T01:45:38Z,global-cloud-incidents,138,221,OK,
 2026-12-18T01:45:38Z,noaa-space-weather,115,9715,OK,
 2026-12-18T01:45:38Z,tw-taipower-generation,213,47712,OK,
+2026-12-18T02:45:49Z,sg-nea-wbgt,47,11478,OK,
+2026-12-18T02:45:49Z,jp-tepco-grid,151,3746,OK,
+2026-12-18T02:45:49Z,uk-grid-carbon,1,239,OK,
+2026-12-18T02:45:49Z,global-cloud-incidents,138,222,OK,
+2026-12-18T02:45:49Z,noaa-space-weather,115,9755,OK,
+2026-12-18T02:45:49Z,tw-taipower-generation,0,0,SOFT_ERROR,"HTTPSConnectionPool(host='service.taipower.com.tw', port=443): Max retries exceeded with url: /data/opendata/apply/file/d006001/001.json (Caused by ReadTimeoutError(""HTTPSConnectio"
