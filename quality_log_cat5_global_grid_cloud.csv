@@ -1603,3 +1603,9 @@ Repository Not Found for url: https://huggingface.co/api/datasets/Wad"
 2026-12-19T07:45:49Z,global-cloud-incidents,138,229,OK,
 2026-12-19T07:45:49Z,noaa-space-weather,117,10754,OK,
 2026-12-19T07:45:49Z,tw-taipower-generation,0,0,SOFT_ERROR,"HTTPSConnectionPool(host='service.taipower.com.tw', port=443): Max retries exceeded with url: /data/opendata/apply/file/d006001/001.json (Caused by ReadTimeoutError(""HTTPSConnectio"
+2026-12-19T08:46:08Z,sg-nea-wbgt,47,12888,OK,
+2026-12-19T08:46:08Z,jp-tepco-grid,0,0,ERROR,403 Client Error: Forbidden for url: https://www.tepco.co.jp/forecast/html/images/juyo-d1-j.csv
+2026-12-19T08:46:08Z,uk-grid-carbon,1,269,OK,
+2026-12-19T08:46:08Z,global-cloud-incidents,138,229,OK,
+2026-12-19T08:46:08Z,noaa-space-weather,117,10784,OK,
+2026-12-19T08:46:08Z,tw-taipower-generation,213,53889,OK,
