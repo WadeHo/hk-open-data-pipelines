@@ -1867,3 +1867,9 @@ Repository Not Found for url: https://huggingface.co/api/datasets/Wad"
 2026-12-21T02:45:44Z,global-cloud-incidents,138,235,OK,
 2026-12-21T02:45:44Z,noaa-space-weather,115,12506,OK,
 2026-12-21T02:45:44Z,tw-taipower-generation,213,62622,OK,
+2026-12-21T03:45:45Z,sg-nea-wbgt,47,14974,OK,
+2026-12-21T03:45:45Z,jp-tepco-grid,164,4611,OK,
+2026-12-21T03:45:45Z,uk-grid-carbon,0,0,ERROR,400 Client Error: Bad Request for url: https://api.carbonintensity.org.uk/intensity
+2026-12-21T03:45:45Z,global-cloud-incidents,138,235,OK,
+2026-12-21T03:45:45Z,noaa-space-weather,116,12547,OK,
+2026-12-21T03:45:45Z,tw-taipower-generation,213,62835,OK,
