@@ -671,3 +671,5 @@ run_utc,feed,rows_fetched,total_hf_rows,status,note
 2026-12-22T08:30:50Z,hk-water-suspension,130,1468,OK,
 2026-12-22T09:30:48Z,hk-ae-waiting,18,6192,OK,
 2026-12-22T09:30:48Z,hk-water-suspension,133,1475,OK,
+2026-12-22T10:30:42Z,hk-ae-waiting,18,6210,OK,
+2026-12-22T10:30:42Z,hk-water-suspension,0,0,SOFT_ERROR,"HTTPSConnectionPool(host='www.esd.wsd.gov.hk', port=443): Read timed out."
