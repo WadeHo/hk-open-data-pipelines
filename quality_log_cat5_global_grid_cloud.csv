@@ -2155,3 +2155,9 @@ Repository Not Found for url: https://huggingface.co/api/datasets/Wad"
 2026-12-23T02:45:45Z,global-cloud-incidents,138,243,OK,
 2026-12-23T02:45:45Z,noaa-space-weather,115,14525,OK,
 2026-12-23T02:45:45Z,tw-taipower-generation,213,72420,OK,
+2026-12-23T03:45:45Z,sg-nea-wbgt,47,17230,OK,
+2026-12-23T03:45:45Z,jp-tepco-grid,164,5180,OK,
+2026-12-23T03:45:45Z,uk-grid-carbon,1,302,OK,
+2026-12-23T03:45:45Z,global-cloud-incidents,138,244,OK,
+2026-12-23T03:45:45Z,noaa-space-weather,116,14567,OK,
+2026-12-23T03:45:45Z,tw-taipower-generation,0,0,SOFT_ERROR,Expecting value: line 73 column 1 (char 7531)
