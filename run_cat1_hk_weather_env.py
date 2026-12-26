@@ -271,12 +271,24 @@ def validate_microclimate(df: pd.DataFrame) -> str:
     dup_count = int(df.duplicated(subset=["timestamp_hkt", "station_name"]).sum())
     if dup_count != 0:
         raise AssertionError(f"Primary key violation: {dup_count} duplicate rows found.")
-    valid_t = df["air_temp_c"].dropna()
-    if not valid_t.empty and ((valid_t < 0.0) | (valid_t > 45.0)).any():
-        raise AssertionError("Temperature out of physical Hong Kong bounds (0..45 C).")
-    valid_rh = df["rel_humidity_pct"].dropna()
-    if not valid_rh.empty and ((valid_rh < 0.0) | (valid_rh > 100.0)).any():
-        raise AssertionError("Relative humidity out of bounds (0..100%).")
+    bad_t = df[df["air_temp_c"].notna() & ((df["air_temp_c"] < -10.0) | (df["air_temp_c"] > 45.0))]
+    if not bad_t.empty:
+        samples = ", ".join(
+            f"{row.station_name}={row.air_temp_c:.1f}C"
+            for row in bad_t[["station_name", "air_temp_c"]].head(5).itertuples(index=False)
+        )
+        raise AssertionError(
+            f"Temperature out of physical Hong Kong bounds (-10..45 C): {samples}."
+        )
+    bad_rh = df[df["rel_humidity_pct"].notna() & ((df["rel_humidity_pct"] < 0.0) | (df["rel_humidity_pct"] > 100.0))]
+    if not bad_rh.empty:
+        samples = ", ".join(
+            f"{row.station_name}={row.rel_humidity_pct:.1f}%"
+            for row in bad_rh[["station_name", "rel_humidity_pct"]].head(5).itertuples(index=False)
+        )
+        raise AssertionError(
+            f"Relative humidity out of bounds (0..100%): {samples}."
+        )
     return (
         f"temp={int(df['air_temp_c'].notna().sum())},"
         f"rh={int(df['rel_humidity_pct'].notna().sum())},"
@@ -905,12 +917,37 @@ def run_self_test() -> None:
     assert len(df_rf) == 1 and df_rf.loc[0, "max_mm"] == 2.0 and bool(df_rf.loc[0, "main"]) is False
 
     df_mc = merge_hko_feeds(
-        parse_temperature_csv("Date time,Automatic Weather Station,Air Temperature(degree Celsius)\n202612050000,Tseung Kwan O,22.0\n"),
-        parse_humidity_csv("Date time,Automatic Weather Station,Relative Humidity(percent)\n202612050000,Tseung Kwan O,50\n"),
-        parse_wind_csv("Date time,Automatic Weather Station,10-Minute Mean Wind Direction(Compass points),10-Minute Mean Speed(km/hour),10-Minute Maximum Gust(km/hour)\n202612050000,Tseung Kwan O,Northeast,12,21\n"),
+        parse_temperature_csv(
+            "Date time,Automatic Weather Station,Air Temperature(degree Celsius)\n"
+            "202612050000,Tseung Kwan O,22.0\n"
+            "202612270400,Tai Mo Shan,-2.0\n"
+        ),
+        parse_humidity_csv(
+            "Date time,Automatic Weather Station,Relative Humidity(percent)\n"
+            "202612050000,Tseung Kwan O,50\n"
+            "202612270400,Tai Mo Shan,85\n"
+        ),
+        parse_wind_csv(
+            "Date time,Automatic Weather Station,10-Minute Mean Wind Direction(Compass points),10-Minute Mean Speed(km/hour),10-Minute Maximum Gust(km/hour)\n"
+            "202612050000,Tseung Kwan O,Northeast,12,21\n"
+            "202612270400,Tai Mo Shan,North,25,38\n"
+        ),
     )
-    assert math.isclose(df_mc.loc[0, "dew_point_c"], 11.09, abs_tol=0.15)
-    assert bool(df_mc.loc[0, "ashrae_a1_recommended"]) is True
+    validate_microclimate(df_mc)
+    tko = df_mc[df_mc["station_name"] == "Tseung Kwan O"].iloc[0]
+    tms = df_mc[df_mc["station_name"] == "Tai Mo Shan"].iloc[0]
+    assert math.isclose(tko["dew_point_c"], 11.09, abs_tol=0.15)
+    assert bool(tko["ashrae_a1_recommended"]) is True
+    assert pd.notna(tms["dew_point_c"]) and pd.notna(tms["wet_bulb_c"]) and pd.notna(tms["enthalpy_kj_kg"])
+    assert bool(tms["ashrae_a1_recommended"]) is False
+
+    df_bad_t = df_mc.copy()
+    df_bad_t.loc[df_bad_t["station_name"] == "Tai Mo Shan", "air_temp_c"] = -15.0
+    try:
+        validate_microclimate(df_bad_t)
+        raise AssertionError("Expected out-of-bounds temperature to fail validation.")
+    except AssertionError as exc:
+        assert "Tai Mo Shan=-15.0C" in str(exc)
 
     df_lt = normalize_lightning(
         pd.DataFrame(
