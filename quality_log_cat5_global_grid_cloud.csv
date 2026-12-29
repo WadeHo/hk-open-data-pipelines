@@ -3055,3 +3055,9 @@ Repository Not Found for url: https://huggingface.co/api/datasets/Wad"
 2026-12-29T08:45:48Z,global-cloud-incidents,138,259,OK,
 2026-12-29T08:45:48Z,noaa-space-weather,117,20500,OK,
 2026-12-29T08:45:48Z,tw-taipower-generation,213,102453,OK,
+2026-12-29T09:46:08Z,sg-nea-wbgt,47,24279,OK,
+2026-12-29T09:46:08Z,jp-tepco-grid,0,0,ERROR,403 Client Error: Forbidden for url: https://www.tepco.co.jp/forecast/html/images/juyo-d1-j.csv
+2026-12-29T09:46:08Z,uk-grid-carbon,1,452,OK,
+2026-12-29T09:46:08Z,global-cloud-incidents,138,259,OK,
+2026-12-29T09:46:08Z,noaa-space-weather,118,20560,OK,
+2026-12-29T09:46:08Z,tw-taipower-generation,213,102666,OK,
