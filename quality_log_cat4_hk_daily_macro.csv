@@ -155,3 +155,4 @@ run_utc,feed,rows_fetched,total_hf_rows,status,note
 2026-12-30T01:15:47Z,hk-airport-flights,950,23596,OK,
 2026-12-30T01:15:47Z,hk-supermarket-prices,7867,203909,OK,
 2026-12-30T01:15:47Z,hk-gld-tenders,0,0,ERROR,"HTTPSConnectionPool(host='pcms2.gld.gov.hk', port=443): Max retries exceeded with url: /iportal/TenderNotice.xml (Caused by NewConnectionError(""HTTPSConnection(host='pcms2.gld.gov."
+2026-12-30T07:27:22Z,hk-gld-tenders,0,0,ERROR,"HTTPSConnectionPool(host='pcms2.gld.gov.hk', port=443): Max retries exceeded with url: /iportal/TenderNotice.xml (Caused by NewConnectionError(""HTTPSConnection(host='pcms2.gld.gov."
