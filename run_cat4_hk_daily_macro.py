@@ -21,6 +21,9 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List
+import socket
+from contextlib import contextmanager
+import urllib3.util.connection as urllib3_cn
 
 import numpy as np
 import pandas as pd
@@ -45,6 +48,8 @@ IMMD_PASSENGER_URL = "https://www.immd.gov.hk/opendata/eng/transport/immigration
 OIL_PRICE_URL = "https://www.consumer.org.hk/pricewatch/oilwatch/opendata/oilprice_en.csv"
 PRICEWATCH_URL = "https://online-price-watch.consumer.org.hk/opw/opendata/pricewatch.json"
 GLD_TENDER_URL = "https://pcms2.gld.gov.hk/iportal/TenderNotice.xml"
+DATA_GOV_ARCHIVE_LIST_URL = "https://api.data.gov.hk/v1/historical-archive/list-file-versions"
+DATA_GOV_ARCHIVE_GET_URL = "https://api.data.gov.hk/v1/historical-archive/get-file"
 
 ALL_FEEDS = [
     "hk-weather-forecast",
@@ -63,6 +68,15 @@ def build_session() -> requests.Session:
     session.headers.update({"User-Agent": "hk-open-data-pipelines/2.0"})
     return session
 
+@contextmanager
+def _force_ipv4():
+    """Temporarily restrict urllib3 DNS resolution to IPv4 (avoids Errno 101 on IPv4-only CI runners)."""
+    orig_allowed_gai_family = urllib3_cn.allowed_gai_family
+    urllib3_cn.allowed_gai_family = lambda: socket.AF_INET
+    try:
+        yield
+    finally:
+        urllib3_cn.allowed_gai_family = orig_allowed_gai_family
 
 def _strip_ns(tag: str) -> str:
     return tag.split("}", 1)[-1].strip()
@@ -489,10 +503,8 @@ def normalize_gld_tenders(df: pd.DataFrame) -> pd.DataFrame:
     return _attach_ingested(out, src)
 
 
-def fetch_gld_tenders(session: requests.Session, today_hkt: str) -> pd.DataFrame:
-    resp = session.get(GLD_TENDER_URL, timeout=(10, 30))
-    resp.raise_for_status()
-    root = ET.fromstring(resp.content)
+def parse_gld_tenders_xml(xml_bytes: bytes, today_hkt: str) -> pd.DataFrame:
+    root = ET.fromstring(xml_bytes)
     records = [el for el in root if len(list(el)) >= 2]
     if not records:
         records = [el for el in root.iter() if _strip_ns(el.tag).lower() in ("tendernotice", "tender")]
@@ -511,6 +523,57 @@ def fetch_gld_tenders(session: requests.Session, today_hkt: str) -> pd.DataFrame
                 row[tag] = child.text.strip() if child.text else None
         rows.append(row)
     return normalize_gld_tenders(pd.DataFrame(rows))
+
+
+def _fetch_gld_tenders_from_archive(session: requests.Session, today_hkt: str) -> bytes:
+    """Fallback to DATA.GOV.HK Historical Archive API when direct pcms2.gld.gov.hk access fails."""
+    end_dt = datetime.strptime(today_hkt, "%Y-%m-%d")
+    start_str = (end_dt - timedelta(days=3)).strftime("%Y%m%d")
+    end_str = end_dt.strftime("%Y%m%d")
+
+    list_resp = session.get(
+        DATA_GOV_ARCHIVE_LIST_URL,
+        params={"url": GLD_TENDER_URL, "start": start_str, "end": end_str},
+        timeout=(10, 25),
+    )
+    list_resp.raise_for_status()
+    payload = list_resp.json()
+    timestamps = payload.get("timestamps") if isinstance(payload, dict) else None
+    if not timestamps:
+        raise ValueError(
+            f"DATA.GOV.HK archive returned no versions for {GLD_TENDER_URL} ({start_str}..{end_str})"
+        )
+    latest_ts = sorted(str(ts) for ts in timestamps)[-1]
+
+    file_resp = session.get(
+        DATA_GOV_ARCHIVE_GET_URL,
+        params={"url": GLD_TENDER_URL, "time": latest_ts},
+        timeout=(10, 30),
+    )
+    file_resp.raise_for_status()
+    print(f"[INFO] hk-gld-tenders loaded via DATA.GOV.HK archive fallback (version={latest_ts}).")
+    return file_resp.content
+
+
+def fetch_gld_tenders(session: requests.Session, today_hkt: str) -> pd.DataFrame:
+    try:
+        with _force_ipv4():
+            resp = session.get(GLD_TENDER_URL, timeout=(10, 30))
+            resp.raise_for_status()
+            xml_bytes = resp.content
+    except requests.RequestException as direct_exc:
+        print(
+            f"[WARN] hk-gld-tenders direct IPv4 fetch failed ({direct_exc}); "
+            "falling back to DATA.GOV.HK historical archive."
+        )
+        try:
+            xml_bytes = _fetch_gld_tenders_from_archive(session, today_hkt)
+        except Exception as archive_exc:
+            raise RuntimeError(
+                f"Direct IPv4 fetch failed ({direct_exc}); "
+                f"DATA.GOV.HK archive fallback also failed ({archive_exc})"
+            ) from archive_exc
+    return parse_gld_tenders_xml(xml_bytes, today_hkt)
 
 
 FEED_CONFIGS: Dict[str, Dict[str, Any]] = {
@@ -660,6 +723,57 @@ def run_self_test() -> None:
         "2026-12-06",
     )
     assert len(df_o) == 1 and df_o.loc[0, "pump_price_hkd_l"] == 34.72
+    sample_gld_xml = (
+        b"<TenderNoticeList>"
+        b"<GenerationDate>2026-12-30 13:56:15</GenerationDate>"
+        b"<TenderNoticeRecord>"
+        b"<TenderNo>A0600222026</TenderNo>"
+        b"<IssueDateTime>2026-11-20 00:00:00</IssueDateTime>"
+        b"<ClosingDateTime>2026-12-31 12:00:00</ClosingDateTime>"
+        b"<SubjectEnglish>Supply of recycled paper</SubjectEnglish>"
+        b"<SubjectChinese>\xe4\xbe\x9b\xe6\x87\x89\xe5\x86\x8d\xe9\x80\xa0\xe7\xb4\x99</SubjectChinese>"
+        b"<DownloadOnly>N</DownloadOnly>"
+        b"</TenderNoticeRecord>"
+        b"</TenderNoticeList>"
+    )
+    df_g = parse_gld_tenders_xml(sample_gld_xml, "2026-12-30")
+    assert len(df_g) == 1 and df_g.loc[0, "tender_no"] == "A0600222026" and bool(df_g.loc[0, "download_only"]) is False
+
+    orig_gai = urllib3_cn.allowed_gai_family
+    with _force_ipv4():
+        assert urllib3_cn.allowed_gai_family() == socket.AF_INET
+    assert urllib3_cn.allowed_gai_family is orig_gai
+
+    class _MockResp:
+        def __init__(self, *, content: bytes = b"", json_data: Any = None):
+            self.content = content
+            self._json = json_data
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> Any:
+            return self._json
+
+    class _MockSession:
+        def __init__(self) -> None:
+            self.calls: List[str] = []
+
+        def get(self, url: str, **kwargs: Any) -> _MockResp:
+            self.calls.append(url)
+            if url == GLD_TENDER_URL:
+                raise requests.ConnectionError("[Errno 101] Network is unreachable")
+            if url == DATA_GOV_ARCHIVE_LIST_URL:
+                return _MockResp(json_data={"timestamps": ["20261229-1405", "20261230-0010"]})
+            if url == DATA_GOV_ARCHIVE_GET_URL:
+                assert kwargs.get("params", {}).get("time") == "20261230-0010"
+                return _MockResp(content=sample_gld_xml)
+            raise AssertionError(f"Unexpected URL: {url}")
+
+    mock_sess = _MockSession()
+    df_g_fb = fetch_gld_tenders(mock_sess, "2026-12-30")  # type: ignore[arg-type]
+    assert len(df_g_fb) == 1 and df_g_fb.loc[0, "tender_no"] == "A0600222026"
+    assert mock_sess.calls == [GLD_TENDER_URL, DATA_GOV_ARCHIVE_LIST_URL, DATA_GOV_ARCHIVE_GET_URL]
     print("[PASS] Category 4 (HK Daily Macro) self-test passed.")
 
 
