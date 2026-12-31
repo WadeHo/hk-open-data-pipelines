@@ -32,6 +32,13 @@ COVERAGE_WARN_PCT = 75.0   # < 18/24 -> WARN
 COVERAGE_FAIL_PCT = 50.0   # < 12/24 -> FAIL (core hourly feeds)
 BLOCKING_SEVERITIES = {"FAIL", "HIGH", "CRITICAL"}
 
+# Day-1 HKT grace hours before requiring the new month's Parquet file on HF
+# (Cat 4 daily runs at 09:15 HKT -> allow until 12:00 HKT; hourly runs at :05-:45 -> allow until 02:00 HKT)
+ROLLOVER_GRACE_HOURS_HKT: Dict[str, int] = {
+    "hourly": 2,
+    "daily": 12,
+}
+
 # (log_file, expected_max_age_hours, cadence, feeds_list)
 CATEGORY_SPECS: List[Tuple[str, float, str, List[str]]] = [
     (
@@ -175,6 +182,24 @@ def _fmt_hkt(dt: Optional[pd.Timestamp]) -> str:
     if dt.tzinfo is None:
         dt = dt.tz_localize("UTC")
     return dt.tz_convert("Asia/Hong_Kong").strftime("%Y-%m-%d %H:%M HKT")
+
+
+def _prev_month_str(now_hkt: datetime) -> str:
+    first_of_month = now_hkt.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    return (first_of_month - timedelta(days=1)).strftime("%Y-%m")
+
+
+def resolve_hf_target_months(now_hkt: datetime, cadence: str) -> Tuple[str, Optional[str]]:
+    """Return (primary_month, fallback_month) for HF Parquet verification.
+
+    On Day 1 of a new HKT month before the cadence grace cutoff, allow falling
+    back to the previous month's Parquet if the new month's file is not yet created.
+    """
+    curr_month = now_hkt.strftime("%Y-%m")
+    grace_hour = ROLLOVER_GRACE_HOURS_HKT.get(cadence, 2)
+    if now_hkt.day == 1 and now_hkt.hour < grace_hour:
+        return curr_month, _prev_month_str(now_hkt)
+    return curr_month, None
 
 
 def audit_schema_columns(
@@ -498,36 +523,59 @@ def audit_hf_parquet(
     hf_user: str,
     month_str: str,
     coverage_stats: Optional[Dict[str, FeedCoverageStat]] = None,
+    now_hkt: Optional[datetime] = None,
 ) -> List[AlertItem]:
     from huggingface_hub import HfApi, hf_hub_download
 
     token = os.environ.get("HF_TOKEN") or None
     api = HfApi(token=token)
-    remote_path = f"data/{month_str}.parquet"
     alerts: List[AlertItem] = []
 
-    for log_name, _, _, feeds in CATEGORY_SPECS:
+    for log_name, _, cadence, feeds in CATEGORY_SPECS:
+        fallback_month: Optional[str] = None
+        if now_hkt is not None and now_hkt.strftime("%Y-%m") == month_str:
+            _, fallback_month = resolve_hf_target_months(now_hkt, cadence)
+
+        primary_path = f"data/{month_str}.parquet"
+        fallback_path = f"data/{fallback_month}.parquet" if fallback_month else None
+
         for feed in feeds:
             repo_id = f"{hf_user}/{feed}"
             is_soft = feed in SOFT_FAIL_FEEDS
             is_event = feed in EVENT_EMPTY_OK_FEEDS
+            checked_path = primary_path
+            used_fallback = False
+
             try:
-                infos = api.get_paths_info(repo_id=repo_id, paths=[remote_path], repo_type="dataset")
+                infos = api.get_paths_info(repo_id=repo_id, paths=[primary_path], repo_type="dataset")
+                if not infos and fallback_path is not None:
+                    fb_infos = api.get_paths_info(repo_id=repo_id, paths=[fallback_path], repo_type="dataset")
+                    if fb_infos:
+                        infos = fb_infos
+                        checked_path = fallback_path
+                        used_fallback = True
+
                 if not infos:
                     if coverage_stats and feed in coverage_stats:
                         coverage_stats[feed].schema_status = "MISSING"
                     if not (is_soft or is_event):
+                        missing_label = (
+                            f"`{repo_id}/{primary_path}` (and fallback `{fallback_path}`)"
+                            if fallback_path
+                            else f"`{repo_id}/{primary_path}`"
+                        )
                         alerts.append(
                             AlertItem(
                                 feed=feed,
                                 category_log=log_name,
                                 issue_type="HF_FILE_MISSING",
                                 severity="CRITICAL",
-                                detail=f"`{repo_id}/{remote_path}` not found on Hugging Face.",
+                                detail=f"{missing_label} not found on Hugging Face.",
                                 last_ok_hkt="Check HF",
                             )
                         )
                     continue
+
                 if (getattr(infos[0], "size", 0) or 0) <= 0:
                     if coverage_stats and feed in coverage_stats:
                         coverage_stats[feed].schema_status = "EMPTY"
@@ -538,7 +586,7 @@ def audit_hf_parquet(
                                 category_log=log_name,
                                 issue_type="HF_FILE_EMPTY",
                                 severity="CRITICAL",
-                                detail=f"`{repo_id}/{remote_path}` has size 0 bytes.",
+                                detail=f"`{repo_id}/{checked_path}` has size 0 bytes.",
                                 last_ok_hkt="Check HF",
                             )
                         )
@@ -547,7 +595,7 @@ def audit_hf_parquet(
                 # Schema hygiene audit directly on the remote Parquet schema
                 local_path = hf_hub_download(
                     repo_id=repo_id,
-                    filename=remote_path,
+                    filename=checked_path,
                     repo_type="dataset",
                     token=token,
                 )
@@ -555,7 +603,9 @@ def audit_hf_parquet(
                 schema_alerts, schema_status = audit_schema_columns(feed, log_name, schema.names)
                 alerts.extend(schema_alerts)
                 if coverage_stats and feed in coverage_stats:
-                    coverage_stats[feed].schema_status = schema_status
+                    coverage_stats[feed].schema_status = (
+                        f"{schema_status} (prev: {fallback_month})" if used_fallback else schema_status
+                    )
                     coverage_stats[feed].col_count = len(schema.names)
             except Exception as exc:
                 if coverage_stats and feed in coverage_stats:
@@ -567,7 +617,7 @@ def audit_hf_parquet(
                             category_log=log_name,
                             issue_type="HF_CHECK_ERROR",
                             severity="HIGH",
-                            detail=f"Failed to verify `{repo_id}/{remote_path}`: {str(exc)[:160]}",
+                            detail=f"Failed to verify `{repo_id}/{checked_path}`: {str(exc)[:160]}",
                             last_ok_hkt="Check HF",
                         )
                     )
@@ -715,7 +765,14 @@ def run_self_test() -> None:
         assert any(a.issue_type == "SCHEMA_DRIFT" for a in s_alerts)
         assert "CJK" in s_status and "DRIFT" in s_status
 
-    print("[PASS] Watchdog v2 (31 feeds, 5 categories, 24h coverage & schema hygiene) self-test passed.")
+        # 5) Month/year rollover grace window test (Day 1 HKT before/after cutoff)
+        assert resolve_hf_target_months(datetime(2027, 1, 1, 4, 55, tzinfo=HKT), "daily") == ("2027-01", "2026-12")
+        assert resolve_hf_target_months(datetime(2027, 1, 1, 12, 0, tzinfo=HKT), "daily") == ("2027-01", None)
+        assert resolve_hf_target_months(datetime(2027, 1, 1, 0, 55, tzinfo=HKT), "hourly") == ("2027-01", "2026-12")
+        assert resolve_hf_target_months(datetime(2027, 1, 1, 2, 0, tzinfo=HKT), "hourly") == ("2027-01", None)
+        assert resolve_hf_target_months(datetime(2027, 1, 2, 4, 55, tzinfo=HKT), "daily") == ("2027-01", None)
+
+    print("[PASS] Watchdog v2 (31 feeds, 5 categories, 24h coverage, schema hygiene & rollover grace) self-test passed.")
 
 
 def main() -> None:
@@ -744,6 +801,7 @@ def main() -> None:
                 os.environ.get("HF_USERNAME", "WadeHo"),
                 now_hkt.strftime("%Y-%m"),
                 coverage_stats=coverage_stats,
+                now_hkt=now_hkt,
             )
         )
 
