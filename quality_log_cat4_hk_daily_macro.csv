@@ -163,3 +163,9 @@ run_utc,feed,rows_fetched,total_hf_rows,status,note
 2026-12-31T01:15:51Z,hk-airport-flights,950,24540,OK,
 2026-12-31T01:15:51Z,hk-supermarket-prices,7840,211749,OK,
 2026-12-31T01:15:51Z,hk-gld-tenders,54,1269,OK,
+2027-01-01T01:15:42Z,hk-weather-forecast,9,9,OK,
+2027-01-01T01:15:42Z,hk-passenger-traffic,952,952,OK,
+2027-01-01T01:15:42Z,hk-oil-prices,15,15,OK,
+2027-01-01T01:15:42Z,hk-airport-flights,938,938,OK,
+2027-01-01T01:15:42Z,hk-supermarket-prices,7847,7847,OK,
+2027-01-01T01:15:42Z,hk-gld-tenders,0,0,ERROR,"Direct IPv4 fetch failed (HTTPSConnectionPool(host='pcms2.gld.gov.hk', port=443): Max retries exceeded with url: /iportal/TenderNotice.xml (Caused by ConnectTimeoutError(<HTTPSConn"
