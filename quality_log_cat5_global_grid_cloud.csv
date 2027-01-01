@@ -3433,3 +3433,9 @@ Repository Not Found for url: https://huggingface.co/api/datasets/Wad"
 2026-12-31T23:45:57Z,global-cloud-incidents,138,138,OK,
 2026-12-31T23:45:57Z,noaa-space-weather,122,367,OK,
 2026-12-31T23:45:57Z,tw-taipower-generation,213,1704,OK,
+2027-01-01T00:45:40Z,sg-nea-wbgt,47,423,OK,
+2027-01-01T00:45:40Z,jp-tepco-grid,125,116,OK,
+2027-01-01T00:45:40Z,uk-grid-carbon,0,0,ERROR,"HTTPSConnectionPool(host='api.carbonintensity.org.uk', port=443): Max retries exceeded with url: /intensity (Caused by ResponseError('too many 500 error responses'))"
+2027-01-01T00:45:40Z,global-cloud-incidents,138,138,OK,
+2027-01-01T00:45:40Z,noaa-space-weather,115,407,OK,
+2027-01-01T00:45:40Z,tw-taipower-generation,213,1917,OK,
