@@ -527,8 +527,9 @@ def parse_gld_tenders_xml(xml_bytes: bytes, today_hkt: str) -> pd.DataFrame:
 
 def _fetch_gld_tenders_from_archive(session: requests.Session, today_hkt: str) -> bytes:
     """Fallback to DATA.GOV.HK Historical Archive API when direct pcms2.gld.gov.hk access fails."""
-    end_dt = datetime.strptime(today_hkt, "%Y-%m-%d")
-    start_str = (end_dt - timedelta(days=3)).strftime("%Y%m%d")
+    # DATA.GOV.HK Historical Archive API strictly rejects end >= today (HKT).
+    end_dt = datetime.strptime(today_hkt, "%Y-%m-%d") - timedelta(days=1)
+    start_str = (end_dt - timedelta(days=14)).strftime("%Y%m%d")
     end_str = end_dt.strftime("%Y%m%d")
 
     list_resp = session.get(
@@ -558,7 +559,7 @@ def _fetch_gld_tenders_from_archive(session: requests.Session, today_hkt: str) -
 def fetch_gld_tenders(session: requests.Session, today_hkt: str) -> pd.DataFrame:
     try:
         with _force_ipv4():
-            resp = session.get(GLD_TENDER_URL, timeout=(10, 30))
+            resp = session.get(GLD_TENDER_URL, timeout=(15, 30))
             resp.raise_for_status()
             xml_bytes = resp.content
     except requests.RequestException as direct_exc:
@@ -570,8 +571,8 @@ def fetch_gld_tenders(session: requests.Session, today_hkt: str) -> pd.DataFrame
             xml_bytes = _fetch_gld_tenders_from_archive(session, today_hkt)
         except Exception as archive_exc:
             raise RuntimeError(
-                f"Direct IPv4 fetch failed ({direct_exc}); "
-                f"DATA.GOV.HK archive fallback also failed ({archive_exc})"
+                f"Direct IPv4 ({type(direct_exc).__name__}); "
+                f"Archive fallback ({archive_exc})"
             ) from archive_exc
     return parse_gld_tenders_xml(xml_bytes, today_hkt)
 
@@ -764,9 +765,12 @@ def run_self_test() -> None:
             if url == GLD_TENDER_URL:
                 raise requests.ConnectionError("[Errno 101] Network is unreachable")
             if url == DATA_GOV_ARCHIVE_LIST_URL:
-                return _MockResp(json_data={"timestamps": ["20261229-1405", "20261230-0010"]})
+                params = kwargs.get("params", {})
+                assert params.get("end") == "20261229", f"Expected yesterday end date, got {params}"
+                assert params.get("start") == "20261215", f"Expected 14d lookback start date, got {params}"
+                return _MockResp(json_data={"timestamps": ["20261228-1007", "20261229-1405"]})
             if url == DATA_GOV_ARCHIVE_GET_URL:
-                assert kwargs.get("params", {}).get("time") == "20261230-0010"
+                assert kwargs.get("params", {}).get("time") == "20261229-1405"
                 return _MockResp(content=sample_gld_xml)
             raise AssertionError(f"Unexpected URL: {url}")
 
